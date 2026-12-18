@@ -1,0 +1,13 @@
+bin/
+obj/
+out/
+publish/
+.vs/
+*.user
+*.suo
+*.db
+appsettings.Local.json
+appsettings.*.local.json
+.env
+TestResults/
+coverage/

@@ -1,0 +1,119 @@
+using System.ComponentModel.DataAnnotations;
+using OULearningHub.Domain.Enums;
+
+namespace OULearningHub.Application.DTOs;
+
+public sealed record QuizQuestionDto(
+    string Id,
+    string Prompt,
+    IReadOnlyList<string> Options,
+    int CorrectOptionIndex,
+    string? Explanation
+);
+
+public sealed record CourseLessonDto(
+    string Id,
+    string Title,
+    string Type,
+    string Duration,
+    int DurationMinutes,
+    bool IsFreePreview,
+    string? FileSize,
+    string? Summary,
+    string? YoutubeVideoId,
+    string? VideoBlobUrl,
+    string? PdfBlobUrl,
+    string? QuizUrl,
+    int? PassingScorePercent,
+    IReadOnlyList<QuizQuestionDto>? QuizQuestions
+);
+
+public sealed record CourseModuleDto(
+    string Id,
+    string Title,
+    IReadOnlyList<CourseLessonDto> Lessons
+);
+
+public sealed record CourseMaterialDto(
+    string Id,
+    string Title,
+    string FileType,
+    string Size,
+    string Description,
+    string? DownloadUrl
+);
+
+public sealed record CoursePricingDto(
+    decimal Online,
+    decimal Offline,
+    decimal Live,
+    decimal BasePrice,
+    string? CouponCode
+);
+
+public sealed record CourseDto(
+    string Id,
+    string Title,
+    string Subtitle,
+    string Description,
+    string CategoryId,
+    string CategoryName,
+    string Subcategory,
+    string TrainerName,
+    string TrainerTitle,
+    string TrainerBio,
+    string TrainerAvatar,
+    int TrainerTrainedCount,
+    string Thumbnail,
+    string PromoVideoName,
+    string? YoutubePlaylistId,
+    string? YoutubePlaylistUrl,
+    string DurationLabel,
+    decimal Rating,
+    int ReviewCount,
+    int EnrolledCount,
+    string GradeLevel,
+    string Language,
+    string Difficulty,
+    decimal PdHours,
+    string Status,
+    IReadOnlyList<string> Tags,
+    string BadgeLabel,
+    string BadgeTone,
+    CoursePricingDto Pricing,
+    IReadOnlyList<string> LearningObjectives,
+    IReadOnlyList<string> TargetAudience,
+    IReadOnlyList<CourseModuleDto> Modules,
+    IReadOnlyList<CourseMaterialDto> Materials,
+    DateTime UpdatedAtUtc
+);
+
+public sealed record UpsertCourseRequest(
+    [property: Required, MinLength(3), MaxLength(240)] string Title,
+    [property: Required, MaxLength(360)] string Subtitle,
+    [property: Required, MinLength(15)] string Description,
+    [property: Required] string CategoryId,
+    string Subcategory,
+    [property: Required] string TrainerName,
+    string TrainerTitle,
+    string TrainerBio,
+    string ThumbnailUrl,
+    string? ThumbnailBlobPath,
+    string? PromoVideoBlobPath,
+    string PromoVideoName,
+    string? YoutubePlaylistId,
+    string? YoutubePlaylistUrl,
+    string GradeLevel,
+    string Language,
+    string Difficulty,
+    decimal PdHours,
+    CourseStatus Status,
+    IReadOnlyList<string> Tags,
+    CoursePricingDto Pricing,
+    IReadOnlyList<string> LearningObjectives,
+    IReadOnlyList<string> TargetAudience,
+    IReadOnlyList<CourseModuleDto> Modules,
+    IReadOnlyList<CourseMaterialDto> Materials
+);
+
+public sealed record UpdateCourseStatusRequest([property: Required] CourseStatus Status);

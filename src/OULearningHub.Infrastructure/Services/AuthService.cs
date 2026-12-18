@@ -1,0 +1,245 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using OULearningHub.Application.Common;
+using OULearningHub.Application.DTOs;
+using OULearningHub.Application.Interfaces;
+using OULearningHub.Domain.Entities;
+using OULearningHub.Domain.Enums;
+using OULearningHub.Domain.Exceptions;
+using OULearningHub.Infrastructure.Persistence;
+
+namespace OULearningHub.Infrastructure.Services;
+
+public sealed class AuthService : IAuthService
+{
+    private const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    private readonly OULearningHubDbContext _db;
+    private readonly IPasswordHasherService _hasher;
+    private readonly IJwtTokenService _jwt;
+    private readonly IAuditLogger _audit;
+    private readonly JwtOptions _jwtOptions;
+
+    public AuthService(
+        OULearningHubDbContext db,
+        IPasswordHasherService hasher,
+        IJwtTokenService jwt,
+        IAuditLogger audit,
+        IOptions<JwtOptions> jwtOptions)
+    {
+        _db = db;
+        _hasher = hasher;
+        _jwt = jwt;
+        _audit = audit;
+        _jwtOptions = jwtOptions.Value;
+    }
+
+    public async Task<AuthResponse> LoginAsync(
+        LoginRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(
+            u => u.Email.ToLower() == normalizedEmail,
+            cancellationToken
+        );
+
+        if (user is null)
+        {
+            throw new UnauthorizedDomainException("Invalid email or password.");
+        }
+
+        if (user.Status == UserStatus.Blocked)
+        {
+            throw new ForbiddenDomainException("Your educator account has been suspended by an administrator.");
+        }
+
+        if (user.LockoutEndUtc is not null && user.LockoutEndUtc > DateTime.UtcNow)
+        {
+            throw new ForbiddenDomainException("Account temporarily locked due to repeated failed sign-in attempts.");
+        }
+
+        if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            user.FailedLoginAttempts++;
+            if (user.FailedLoginAttempts >= MaxFailedAttempts)
+            {
+                user.LockoutEndUtc = DateTime.UtcNow.Add(LockoutDuration);
+                user.FailedLoginAttempts = 0;
+            }
+            user.UpdatedAtUtc = DateTime.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedDomainException("Invalid email or password.");
+        }
+
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        var response = await IssueTokensAsync(user, ipAddress, cancellationToken);
+        await _audit.LogAsync("auth.login", "User", user.Id, user.Id, user.Email, user.Role.ToString(), null, ipAddress, cancellationToken);
+        return response;
+    }
+
+    public async Task<AuthResponse> RegisterTeacherAsync(
+        RegisterTeacherRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var exists = await _db.Users.AnyAsync(
+            u => u.Email.ToLower() == normalizedEmail,
+            cancellationToken
+        );
+
+        if (exists)
+        {
+            throw new ConflictDomainException("An account with this email already exists.");
+        }
+
+        var parts = request.Name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var initials = string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
+        if (string.IsNullOrEmpty(initials)) initials = "ED";
+
+        // Public registration ALWAYS enforces Teacher role (privilege-escalation protection)
+        var user = new User
+        {
+            Id = $"usr-teacher-{Guid.NewGuid():N}"[..24],
+            Name = request.Name.Trim(),
+            Email = normalizedEmail,
+            PasswordHash = _hasher.HashPassword(request.Password),
+            Role = UserRole.Teacher,
+            School = request.School.Trim(),
+            Subject = request.Subject.Trim(),
+            Initials = initials,
+            Bio = "Classroom educator pursuing accredited professional development on OU Learning Hub.",
+            Status = UserStatus.Active,
+            PdHoursTarget = 30m,
+            JoinedAtUtc = DateTime.UtcNow,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var response = await IssueTokensAsync(user, ipAddress, cancellationToken);
+        await _audit.LogAsync("auth.register", "User", user.Id, user.Id, user.Email, user.Role.ToString(), null, ipAddress, cancellationToken);
+        return response;
+    }
+
+    public async Task<AuthResponse> RefreshAsync(
+        RefreshTokenRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        var tokenHash = _jwt.HashTokenSha256(request.RefreshToken);
+        var existing = await _db.RefreshTokens
+            .Include(t => t.User)
+            .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+
+        if (existing?.User is null || !existing.IsActive)
+        {
+            throw new UnauthorizedDomainException("Invalid or expired refresh token.");
+        }
+
+        if (existing.User.Status == UserStatus.Blocked)
+        {
+            throw new ForbiddenDomainException("User account is suspended.");
+        }
+
+        var (accessToken, accessExp) = _jwt.GenerateAccessToken(existing.User);
+        var newRawRefresh = _jwt.GenerateRefreshTokenRaw();
+        var newHash = _jwt.HashTokenSha256(newRawRefresh);
+
+        existing.RevokedAtUtc = DateTime.UtcNow;
+        existing.ReplacedByTokenHash = newHash;
+
+        _db.RefreshTokens.Add(new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = existing.UserId,
+            TokenHash = newHash,
+            ExpiresAtUtc = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenDays),
+            CreatedAtUtc = DateTime.UtcNow,
+            CreatedByIp = ipAddress
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+        return new AuthResponse(accessToken, accessExp, newRawRefresh, MapUser(existing.User));
+    }
+
+    public async Task RevokeRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken = default)
+    {
+        var hash = _jwt.HashTokenSha256(rawRefreshToken);
+        var token = await _db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
+        if (token is not null && token.RevokedAtUtc is null)
+        {
+            token.RevokedAtUtc = DateTime.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    public async Task<UserProfileDto> GetProfileAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("User not found.");
+        return MapUser(user);
+    }
+
+    public async Task<UserProfileDto> UpdateProfileAsync(
+        string userId,
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("User not found.");
+
+        user.Name = request.Name.Trim();
+        user.School = request.School.Trim();
+        user.Subject = request.Subject.Trim();
+        user.Bio = request.Bio?.Trim() ?? string.Empty;
+        user.PdHoursTarget = Math.Clamp(request.PdHoursTarget, 5m, 200m);
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync(cancellationToken);
+        return MapUser(user);
+    }
+
+    private async Task<AuthResponse> IssueTokensAsync(User user, string? ipAddress, CancellationToken cancellationToken)
+    {
+        var (accessToken, accessExp) = _jwt.GenerateAccessToken(user);
+        var rawRefresh = _jwt.GenerateRefreshTokenRaw();
+        var hash = _jwt.HashTokenSha256(rawRefresh);
+
+        _db.RefreshTokens.Add(new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = hash,
+            ExpiresAtUtc = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenDays),
+            CreatedAtUtc = DateTime.UtcNow,
+            CreatedByIp = ipAddress
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+        return new AuthResponse(accessToken, accessExp, rawRefresh, MapUser(user));
+    }
+
+    internal static UserProfileDto MapUser(User u) => new(
+        u.Id,
+        u.Name,
+        u.Email,
+        u.Role.ToString(),
+        u.School,
+        u.Subject,
+        u.AvatarBlobUrl,
+        u.Initials,
+        u.Bio,
+        u.Status.ToString(),
+        u.PdHoursTarget,
+        u.JoinedAtUtc
+    );
+}

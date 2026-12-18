@@ -1,0 +1,130 @@
+using System.ComponentModel.DataAnnotations;
+using OULearningHub.Application.DTOs;
+using OULearningHub.Domain.Enums;
+
+namespace OULearningHub.Application.Interfaces;
+
+public sealed record CategoryDto(
+    string Id,
+    string Slug,
+    string Name,
+    string Description,
+    string Icon,
+    string ColorVariant,
+    int VideoCount
+);
+
+public sealed record UpsertCategoryRequest(
+    [property: Required, MaxLength(120)] string Name,
+    [property: Required, MaxLength(500)] string Description,
+    [property: Required, MaxLength(64)] string Icon,
+    [property: Required] string ColorVariant
+);
+
+public sealed record EnrollmentDto(
+    string Id,
+    string TeacherId,
+    string CourseId,
+    string Format,
+    string? LastLessonId,
+    int ProgressPercent,
+    bool IsOfflinePackageDownloaded,
+    string? CertificateCode,
+    DateTime EnrolledAtUtc,
+    DateTime? CompletedAtUtc,
+    IReadOnlyList<string> CompletedLessonIds,
+    IReadOnlyList<string> OfflineDownloadedLessonIds,
+    IReadOnlyList<string> BookmarkedLessonIds
+);
+
+public sealed record ReflectionNoteDto(
+    string Id,
+    string CourseId,
+    string LessonId,
+    string TeacherId,
+    string TimestampLabel,
+    string Content,
+    DateTime CreatedAtUtc
+);
+
+public sealed record CourseQuestionDto(
+    string Id,
+    string CourseId,
+    string LessonId,
+    string AuthorUserId,
+    string AuthorName,
+    string QuestionText,
+    string? AnswerText,
+    string? AnsweredByName,
+    DateTime CreatedAtUtc,
+    DateTime? AnsweredAtUtc
+);
+
+public sealed record NotificationDto(
+    string Id,
+    string TargetRole,
+    string Title,
+    string Message,
+    bool IsRead,
+    string? LinkPath,
+    DateTime CreatedAtUtc
+);
+
+public sealed record PricingSettingsDto(
+    decimal OfflineAddonInr,
+    decimal LiveSeatDefaultInr,
+    decimal PlatformFeePercent
+);
+
+public sealed record DashboardAnalyticsDto(
+    int ActiveTeachers,
+    int PublishedCourses,
+    int PendingCourses,
+    decimal GrossRevenueInr,
+    int ActiveLiveSessions,
+    decimal OnlineRevenueInr,
+    decimal OfflineRevenueInr,
+    decimal LiveRevenueInr
+);
+
+public interface ICategoryService
+{
+    Task<IReadOnlyList<CategoryDto>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task<CategoryDto> CreateAsync(UpsertCategoryRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<CategoryDto> UpdateAsync(string id, UpsertCategoryRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task DeleteAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+}
+
+public interface IEnrollmentService
+{
+    Task<IReadOnlyList<EnrollmentDto>> GetTeacherEnrollmentsAsync(string teacherId, CancellationToken cancellationToken = default);
+    Task<EnrollmentDto> ToggleLessonCompletionAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default);
+    Task<EnrollmentDto> ToggleLessonOfflineAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default);
+    Task<EnrollmentDto> ToggleBookmarkAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default);
+    Task<QuizAttemptResultDto> SubmitQuizAttemptAsync(string teacherId, string courseId, string lessonId, SubmitQuizAttemptRequest request, CancellationToken cancellationToken = default);
+    Task<string> GetProtectedContentSasUrlAsync(string userId, string userRole, string courseId, string lessonId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ReflectionNoteDto>> GetNotesAsync(string courseId, string teacherId, CancellationToken cancellationToken = default);
+    Task<ReflectionNoteDto> AddNoteAsync(string courseId, string lessonId, string teacherId, string timestampLabel, string content, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CourseQuestionDto>> GetQuestionsAsync(string courseId, CancellationToken cancellationToken = default);
+    Task<CourseQuestionDto> AskQuestionAsync(string courseId, string lessonId, string userId, string authorName, string questionText, CancellationToken cancellationToken = default);
+}
+
+public interface ILiveSessionService
+{
+    Task<IReadOnlyList<LiveSessionDto>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task<LiveSessionDto> CreateAsync(CreateLiveSessionRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<LiveSessionDto> UpdateStatusAsync(string id, LiveSessionStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<LiveSessionDto> ToggleBookingAsync(string sessionId, string teacherId, CancellationToken cancellationToken = default);
+    Task DeleteAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+}
+
+public interface IAdminOperationsService
+{
+    Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default);
+    Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<PricingSettingsDto> GetPricingSettingsAsync(CancellationToken cancellationToken = default);
+    Task<PricingSettingsDto> UpdatePricingSettingsAsync(PricingSettingsDto dto, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<DashboardAnalyticsDto> GetDashboardAnalyticsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(string role, string userId, CancellationToken cancellationToken = default);
+    Task MarkAllNotificationsReadAsync(string role, string userId, CancellationToken cancellationToken = default);
+}

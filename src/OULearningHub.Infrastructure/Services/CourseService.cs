@@ -1,0 +1,395 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OULearningHub.Application.DTOs;
+using OULearningHub.Application.Interfaces;
+using OULearningHub.Domain.Entities;
+using OULearningHub.Domain.Enums;
+using OULearningHub.Domain.Exceptions;
+using OULearningHub.Infrastructure.Persistence;
+
+namespace OULearningHub.Infrastructure.Services;
+
+public sealed class CourseService : ICourseService
+{
+    private readonly OULearningHubDbContext _db;
+    private readonly IAuditLogger _audit;
+
+    public CourseService(OULearningHubDbContext db, IAuditLogger audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    public async Task<IReadOnlyList<CourseDto>> GetAllAsync(
+        bool publishedOnly,
+        string? categoryId,
+        string? search,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _db.Courses
+            .AsNoTracking()
+            .Include(c => c.Category)
+            .Include(c => c.Modules.OrderBy(m => m.SortOrder))
+                .ThenInclude(m => m.Lessons.OrderBy(l => l.SortOrder))
+                    .ThenInclude(l => l.QuizQuestions.OrderBy(q => q.SortOrder))
+            .Include(c => c.Materials)
+            .AsQueryable();
+
+        if (publishedOnly)
+        {
+            query = query.Where(c => c.Status == CourseStatus.Published);
+        }
+
+        if (!string.IsNullOrWhiteSpace(categoryId) && !categoryId.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(c => c.CategoryId == categoryId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(c =>
+                c.Title.ToLower().Contains(term)
+                || c.Subtitle.ToLower().Contains(term)
+                || c.TrainerName.ToLower().Contains(term));
+        }
+
+        var list = await query.OrderByDescending(c => c.UpdatedAtUtc).ToListAsync(cancellationToken);
+        return list.Select(MapCourse).ToList();
+    }
+
+    public async Task<CourseDto> GetByIdAsync(
+        string id,
+        bool includeUnpublished,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _db.Courses
+            .AsNoTracking()
+            .Include(c => c.Category)
+            .Include(c => c.Modules.OrderBy(m => m.SortOrder))
+                .ThenInclude(m => m.Lessons.OrderBy(l => l.SortOrder))
+                    .ThenInclude(l => l.QuizQuestions.OrderBy(q => q.SortOrder))
+            .Include(c => c.Materials)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Course '{id}' was not found.");
+
+        if (!includeUnpublished && course.Status != CourseStatus.Published)
+        {
+            throw new NotFoundException($"Course '{id}' is not available.");
+        }
+
+        return MapCourse(course);
+    }
+
+    public async Task<CourseDto> CreateAsync(
+        UpsertCourseRequest request,
+        string adminUserId,
+        string adminEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var categoryExists = await _db.Categories.AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
+        if (!categoryExists)
+        {
+            throw new DomainException("Selected category does not exist.", "invalid_category", 400);
+        }
+
+        var courseId = $"crs-{Guid.NewGuid():N}"[..16];
+        var totalMins = request.Modules.SelectMany(m => m.Lessons).Sum(l => Math.Max(1, l.DurationMinutes));
+        var durationLabel = FormatDuration(totalMins, request.PdHours);
+
+        var course = new Course
+        {
+            Id = courseId,
+            Title = request.Title.Trim(),
+            Subtitle = request.Subtitle.Trim(),
+            Description = request.Description.Trim(),
+            CategoryId = request.CategoryId,
+            Subcategory = request.Subcategory.Trim(),
+            TrainerName = request.TrainerName.Trim(),
+            TrainerTitle = request.TrainerTitle.Trim(),
+            TrainerBio = request.TrainerBio.Trim(),
+            TrainerAvatarUrl = "https://i.ytimg.com/vi/0QBxWMIfL5g/hqdefault.jpg",
+            ThumbnailBlobPath = request.ThumbnailBlobPath,
+            ThumbnailUrl = request.ThumbnailUrl.Trim(),
+            PromoVideoBlobPath = request.PromoVideoBlobPath,
+            PromoVideoName = request.PromoVideoName.Trim(),
+            YoutubePlaylistId = request.YoutubePlaylistId,
+            YoutubePlaylistUrl = request.YoutubePlaylistUrl,
+            DurationLabel = durationLabel,
+            GradeLevel = request.GradeLevel.Trim(),
+            Language = request.Language.Trim(),
+            Difficulty = request.Difficulty.Trim(),
+            PdHours = request.PdHours,
+            Status = request.Status,
+            TagsCsv = string.Join(',', request.Tags),
+            BadgeLabel = request.Status == CourseStatus.Draft ? "Draft" : "Online · Offline · Live",
+            BadgeTone = request.Status == CourseStatus.Pending ? "secondary" : "primary",
+            OnlinePriceInr = request.Pricing.Online,
+            OfflinePriceInr = request.Pricing.Offline,
+            LivePriceInr = request.Pricing.Live,
+            BasePriceInr = Math.Max(request.Pricing.BasePrice, request.Pricing.Online),
+            CouponCode = request.Pricing.CouponCode?.Trim(),
+            LearningObjectivesJson = JsonSerializer.Serialize(request.LearningObjectives),
+            TargetAudienceJson = JsonSerializer.Serialize(request.TargetAudience),
+            CreatedByUserId = adminUserId,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        PopulateCurriculumAndMaterials(course, request);
+        _db.Courses.Add(course);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        await _audit.LogAsync("course.create", "Course", course.Id, adminUserId, adminEmail, "Admin", null, null, cancellationToken);
+        return await GetByIdAsync(course.Id, true, cancellationToken);
+    }
+
+    public async Task<CourseDto> UpdateAsync(
+        string id,
+        UpsertCourseRequest request,
+        string adminUserId,
+        string adminEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _db.Courses
+            .Include(c => c.Modules)
+                .ThenInclude(m => m.Lessons)
+                    .ThenInclude(l => l.QuizQuestions)
+            .Include(c => c.Materials)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Course '{id}' was not found.");
+
+        var totalMins = request.Modules.SelectMany(m => m.Lessons).Sum(l => Math.Max(1, l.DurationMinutes));
+        course.Title = request.Title.Trim();
+        course.Subtitle = request.Subtitle.Trim();
+        course.Description = request.Description.Trim();
+        course.CategoryId = request.CategoryId;
+        course.Subcategory = request.Subcategory.Trim();
+        course.TrainerName = request.TrainerName.Trim();
+        course.TrainerTitle = request.TrainerTitle.Trim();
+        course.TrainerBio = request.TrainerBio.Trim();
+        course.ThumbnailBlobPath = request.ThumbnailBlobPath;
+        course.ThumbnailUrl = request.ThumbnailUrl.Trim();
+        course.PromoVideoBlobPath = request.PromoVideoBlobPath;
+        course.PromoVideoName = request.PromoVideoName.Trim();
+        course.YoutubePlaylistId = request.YoutubePlaylistId;
+        course.YoutubePlaylistUrl = request.YoutubePlaylistUrl;
+        course.DurationLabel = FormatDuration(totalMins, request.PdHours);
+        course.GradeLevel = request.GradeLevel.Trim();
+        course.Language = request.Language.Trim();
+        course.Difficulty = request.Difficulty.Trim();
+        course.PdHours = request.PdHours;
+        course.Status = request.Status;
+        course.TagsCsv = string.Join(',', request.Tags);
+        course.OnlinePriceInr = request.Pricing.Online;
+        course.OfflinePriceInr = request.Pricing.Offline;
+        course.LivePriceInr = request.Pricing.Live;
+        course.BasePriceInr = Math.Max(request.Pricing.BasePrice, request.Pricing.Online);
+        course.CouponCode = request.Pricing.CouponCode?.Trim();
+        course.LearningObjectivesJson = JsonSerializer.Serialize(request.LearningObjectives);
+        course.TargetAudienceJson = JsonSerializer.Serialize(request.TargetAudience);
+        course.UpdatedAtUtc = DateTime.UtcNow;
+
+        _db.CourseModules.RemoveRange(course.Modules);
+        _db.CourseMaterials.RemoveRange(course.Materials);
+        course.Modules.Clear();
+        course.Materials.Clear();
+
+        PopulateCurriculumAndMaterials(course, request);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        await _audit.LogAsync("course.update", "Course", course.Id, adminUserId, adminEmail, "Admin", null, null, cancellationToken);
+        return await GetByIdAsync(course.Id, true, cancellationToken);
+    }
+
+    public async Task<CourseDto> UpdateStatusAsync(
+        string id,
+        CourseStatus status,
+        string adminUserId,
+        string adminEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _db.Courses.FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Course '{id}' was not found.");
+
+        course.Status = status;
+        course.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        await _audit.LogAsync("course.status_change", "Course", id, adminUserId, adminEmail, "Admin", status.ToString(), null, cancellationToken);
+        return await GetByIdAsync(id, true, cancellationToken);
+    }
+
+    public async Task DeleteAsync(string id, string adminUserId, string adminEmail, CancellationToken cancellationToken = default)
+    {
+        var course = await _db.Courses.FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Course '{id}' was not found.");
+
+        _db.Courses.Remove(course);
+        await _db.SaveChangesAsync(cancellationToken);
+        await _audit.LogAsync("course.delete", "Course", id, adminUserId, adminEmail, "Admin", course.Title, null, cancellationToken);
+    }
+
+    private static void PopulateCurriculumAndMaterials(Course course, UpsertCourseRequest request)
+    {
+        int mIdx = 0;
+        foreach (var mod in request.Modules)
+        {
+            var moduleEntity = new CourseModule
+            {
+                Id = string.IsNullOrWhiteSpace(mod.Id) ? $"mod-{Guid.NewGuid():N}"[..16] : mod.Id,
+                CourseId = course.Id,
+                Title = mod.Title.Trim(),
+                SortOrder = mIdx++
+            };
+
+            int lIdx = 0;
+            foreach (var les in mod.Lessons)
+            {
+                var parsedType = Enum.TryParse<LessonType>(les.Type, true, out var lt) ? lt : LessonType.Video;
+                var lessonEntity = new CourseLesson
+                {
+                    Id = string.IsNullOrWhiteSpace(les.Id) ? $"les-{Guid.NewGuid():N}"[..16] : les.Id,
+                    ModuleId = moduleEntity.Id,
+                    Title = les.Title.Trim(),
+                    LessonType = parsedType,
+                    DurationLabel = les.Duration.Trim(),
+                    DurationMinutes = Math.Max(1, les.DurationMinutes),
+                    SortOrder = lIdx++,
+                    IsFreePreview = les.IsFreePreview,
+                    FileSizeLabel = les.FileSize,
+                    Summary = les.Summary,
+                    YoutubeVideoId = les.YoutubeVideoId,
+                    VideoBlobPath = les.VideoBlobUrl,
+                    PdfBlobPath = les.PdfBlobUrl,
+                    QuizUrl = les.QuizUrl,
+                    PassingScorePercent = les.PassingScorePercent
+                };
+
+                if (les.QuizQuestions is not null)
+                {
+                    int qIdx = 0;
+                    foreach (var q in les.QuizQuestions)
+                    {
+                        lessonEntity.QuizQuestions.Add(new QuizQuestion
+                        {
+                            Id = string.IsNullOrWhiteSpace(q.Id) ? $"qq-{Guid.NewGuid():N}"[..16] : q.Id,
+                            LessonId = lessonEntity.Id,
+                            Prompt = q.Prompt.Trim(),
+                            OptionsJson = JsonSerializer.Serialize(q.Options),
+                            CorrectOptionIndex = Math.Max(0, q.CorrectOptionIndex),
+                            Explanation = q.Explanation,
+                            SortOrder = qIdx++
+                        });
+                    }
+                }
+
+                moduleEntity.Lessons.Add(lessonEntity);
+            }
+
+            course.Modules.Add(moduleEntity);
+        }
+
+        foreach (var mat in request.Materials)
+        {
+            course.Materials.Add(new CourseMaterial
+            {
+                Id = string.IsNullOrWhiteSpace(mat.Id) ? $"mat-{Guid.NewGuid():N}"[..16] : mat.Id,
+                CourseId = course.Id,
+                Title = mat.Title.Trim(),
+                FileType = mat.FileType.Trim(),
+                SizeLabel = mat.Size.Trim(),
+                Description = mat.Description.Trim(),
+                BlobPath = mat.DownloadUrl
+            });
+        }
+    }
+
+    private static string FormatDuration(int totalMinutes, decimal pdHours)
+    {
+        if (totalMinutes <= 0) return $"{pdHours:0.#}h 00m";
+        var hrs = totalMinutes / 60;
+        var mins = totalMinutes % 60;
+        return hrs > 0 ? $"{hrs}h {mins:00}m" : $"{mins}m";
+    }
+
+    private static CourseDto MapCourse(Course c)
+    {
+        var objectives = JsonSerializer.Deserialize<List<string>>(c.LearningObjectivesJson) ?? [];
+        var audience = JsonSerializer.Deserialize<List<string>>(c.TargetAudienceJson) ?? [];
+        var tags = c.TagsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var modules = c.Modules.OrderBy(m => m.SortOrder).Select(m => new CourseModuleDto(
+            m.Id,
+            m.Title,
+            m.Lessons.OrderBy(l => l.SortOrder).Select(l => new CourseLessonDto(
+                l.Id,
+                l.Title,
+                l.LessonType.ToString().ToLowerInvariant(),
+                l.DurationLabel,
+                l.DurationMinutes,
+                l.IsFreePreview,
+                l.FileSizeLabel,
+                l.Summary,
+                l.YoutubeVideoId,
+                l.VideoBlobPath,
+                l.PdfBlobPath,
+                l.QuizUrl,
+                l.PassingScorePercent,
+                l.QuizQuestions.OrderBy(q => q.SortOrder).Select(q => new QuizQuestionDto(
+                    q.Id,
+                    q.Prompt,
+                    JsonSerializer.Deserialize<List<string>>(q.OptionsJson) ?? [],
+                    q.CorrectOptionIndex,
+                    q.Explanation
+                )).ToList()
+            )).ToList()
+        )).ToList();
+
+        var materials = c.Materials.Select(mat => new CourseMaterialDto(
+            mat.Id,
+            mat.Title,
+            mat.FileType,
+            mat.SizeLabel,
+            mat.Description,
+            mat.BlobPath
+        )).ToList();
+
+        return new CourseDto(
+            c.Id,
+            c.Title,
+            c.Subtitle,
+            c.Description,
+            c.CategoryId,
+            c.Category?.Name ?? string.Empty,
+            c.Subcategory,
+            c.TrainerName,
+            c.TrainerTitle,
+            c.TrainerBio,
+            c.TrainerAvatarUrl,
+            c.TrainerTrainedCount,
+            c.ThumbnailUrl,
+            c.PromoVideoName,
+            c.YoutubePlaylistId,
+            c.YoutubePlaylistUrl,
+            c.DurationLabel,
+            c.Rating,
+            c.ReviewCount,
+            c.EnrolledCount,
+            c.GradeLevel,
+            c.Language,
+            c.Difficulty,
+            c.PdHours,
+            c.Status.ToString().ToLowerInvariant(),
+            tags,
+            c.BadgeLabel,
+            c.BadgeTone,
+            new CoursePricingDto(c.OnlinePriceInr, c.OfflinePriceInr, c.LivePriceInr, c.BasePriceInr, c.CouponCode),
+            objectives,
+            audience,
+            modules,
+            materials,
+            c.UpdatedAtUtc
+        );
+    }
+}

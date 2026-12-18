@@ -1,0 +1,6 @@
+@OULearningHub.Api_HostAddress = http://localhost:5299
+
+GET {{OULearningHub.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

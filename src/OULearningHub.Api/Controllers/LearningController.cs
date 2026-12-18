@@ -1,0 +1,93 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using OULearningHub.Application.DTOs;
+using OULearningHub.Application.Interfaces;
+
+namespace OULearningHub.Api.Controllers;
+
+public sealed record AddNoteBody(string LessonId, string TimestampLabel, string Content);
+public sealed record AskQuestionBody(string LessonId, string QuestionText);
+
+[ApiController]
+[Route("api/v1/learning")]
+[Authorize]
+public sealed class LearningController : ControllerBase
+{
+    private readonly IEnrollmentService _enrollments;
+
+    public LearningController(IEnrollmentService enrollments) => _enrollments = enrollments;
+
+    [HttpGet("enrollments")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<IReadOnlyList<EnrollmentDto>>> GetMyEnrollments(CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.GetTeacherEnrollmentsAsync(teacherId, ct));
+    }
+
+    [HttpPost("courses/{courseId}/lessons/{lessonId}/complete")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<EnrollmentDto>> ToggleComplete(string courseId, string lessonId, CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.ToggleLessonCompletionAsync(teacherId, courseId, lessonId, ct));
+    }
+
+    [HttpPost("courses/{courseId}/lessons/{lessonId}/offline")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<EnrollmentDto>> ToggleOffline(string courseId, string lessonId, CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.ToggleLessonOfflineAsync(teacherId, courseId, lessonId, ct));
+    }
+
+    [HttpPost("courses/{courseId}/lessons/{lessonId}/bookmark")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<EnrollmentDto>> ToggleBookmark(string courseId, string lessonId, CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.ToggleBookmarkAsync(teacherId, courseId, lessonId, ct));
+    }
+
+    [HttpPost("courses/{courseId}/lessons/{lessonId}/quiz-attempt")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<QuizAttemptResultDto>> SubmitQuizAttempt(
+        string courseId,
+        string lessonId,
+        [FromBody] SubmitQuizAttemptRequest request,
+        CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.SubmitQuizAttemptAsync(teacherId, courseId, lessonId, request, ct));
+    }
+
+    [HttpGet("courses/{courseId}/notes")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<IReadOnlyList<ReflectionNoteDto>>> GetNotes(string courseId, CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.GetNotesAsync(courseId, teacherId, ct));
+    }
+
+    [HttpPost("courses/{courseId}/notes")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<ReflectionNoteDto>> AddNote(string courseId, [FromBody] AddNoteBody body, CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.AddNoteAsync(courseId, body.LessonId, teacherId, body.TimestampLabel, body.Content, ct));
+    }
+
+    [HttpGet("courses/{courseId}/questions")]
+    [AllowAnonymous]
+    public async Task<ActionResult<IReadOnlyList<CourseQuestionDto>>> GetQuestions(string courseId, CancellationToken ct)
+        => Ok(await _enrollments.GetQuestionsAsync(courseId, ct));
+
+    [HttpPost("courses/{courseId}/questions")]
+    public async Task<ActionResult<CourseQuestionDto>> AskQuestion(string courseId, [FromBody] AskQuestionBody body, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var authorName = User.FindFirstValue(ClaimTypes.Name) ?? "Educator";
+        return Ok(await _enrollments.AskQuestionAsync(courseId, body.LessonId, userId, authorName, body.QuestionText, ct));
+    }
+}

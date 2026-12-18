@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OULearningHub.Api/OULearningHub.Api.csproj" />
+    <Project Path="src/OULearningHub.Application/OULearningHub.Application.csproj" />
+    <Project Path="src/OULearningHub.Domain/OULearningHub.Domain.csproj" />
+    <Project Path="src/OULearningHub.Infrastructure/OULearningHub.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OULearningHub.Tests/OULearningHub.Tests.csproj" />
+  </Folder>
+</Solution>
