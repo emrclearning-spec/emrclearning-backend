@@ -88,6 +88,20 @@ public static class DevelopmentUserSeeder
             },
             new User
             {
+                Id = "usr-student-1",
+                Name = "Arjun Sharma",
+                Email = "arjun.sharma@osmania.ac.in",
+                PasswordHash = hasher.HashPassword("Student@123!"),
+                Role = UserRole.Student,
+                School = "University College of Arts, OU Hyderabad",
+                Subject = "B.A. Sanskrit & Indian Knowledge Systems",
+                Initials = "AS",
+                Bio = "Undergraduate student pursuing Sanskrit Semester I & II tracks.",
+                Status = UserStatus.Active,
+                PdHoursTarget = 30m
+            },
+            new User
+            {
                 Id = "usr-admin-1",
                 Name = "Dr. J. Upendar",
                 Email = "emrc.admin@osmania.ac.in",

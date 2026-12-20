@@ -16,6 +16,14 @@ public sealed record RegisterTeacherRequest(
     [property: Required, MinLength(2), MaxLength(160)] string Subject
 );
 
+public sealed record RegisterStudentRequest(
+    [property: Required, MinLength(2), MaxLength(160)] string Name,
+    [property: Required, EmailAddress, MaxLength(256)] string Email,
+    [property: Required, MinLength(8), MaxLength(128)] string Password,
+    [property: Required, MinLength(2), MaxLength(240)] string Institution,
+    [property: Required, MinLength(2), MaxLength(160)] string ProgramOrSubject
+);
+
 public sealed record RefreshTokenRequest(
     [property: Required] string RefreshToken
 );

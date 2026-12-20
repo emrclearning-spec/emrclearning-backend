@@ -1,10 +1,18 @@
 namespace OULearningHub.Domain.Enums;
 
-/// <summary>Platform supports ONLY Teacher (learner) and Admin roles.</summary>
+/// <summary>Platform supports Teacher, Student, and Admin roles.</summary>
 public enum UserRole
 {
     Teacher,
+    Student,
     Admin
+}
+
+public enum CourseAudienceRole
+{
+    Teacher,
+    Student,
+    Both
 }
 
 public enum UserStatus

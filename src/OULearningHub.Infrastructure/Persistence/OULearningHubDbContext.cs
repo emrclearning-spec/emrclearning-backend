@@ -92,6 +92,7 @@ public sealed class OULearningHubDbContext : DbContext
             e.Property(x => x.LivePriceInr).HasPrecision(12, 2);
             e.Property(x => x.BasePriceInr).HasPrecision(12, 2);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(24).IsRequired();
+            e.Property(x => x.TargetAudienceRole).HasConversion<string>().HasMaxLength(16).IsRequired();
             e.Property(x => x.RowVer).IsRowVersion();
             e.HasOne(x => x.Category)
                 .WithMany(c => c.Courses)

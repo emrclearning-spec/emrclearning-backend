@@ -100,7 +100,7 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo
     {
-        Title = "OU Learning Hub API",
+        Title = "EMRC Learning Hub API",
         Version = "v1",
         Description = "Clean Architecture .NET 8 Web API with Azure SQL (DB-First), Azure Blob Storage, and Razorpay."
     });

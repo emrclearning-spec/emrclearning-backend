@@ -1,5 +1,5 @@
 /* ============================================================================
-   OU Learning Hub — Seed Reference Data Migration
+   EMRC Learning Hub — Seed Reference Data Migration
    Migration: V002__SeedData.sql
    Notes:     Idempotent seed data for PricingSettings, Categories,
               EMRC Osmania University Courses, Modules, Lessons, Quiz Questions,

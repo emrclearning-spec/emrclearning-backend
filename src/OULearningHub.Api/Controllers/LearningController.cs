@@ -19,7 +19,7 @@ public sealed class LearningController : ControllerBase
     public LearningController(IEnrollmentService enrollments) => _enrollments = enrollments;
 
     [HttpGet("enrollments")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<IReadOnlyList<EnrollmentDto>>> GetMyEnrollments(CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -27,7 +27,7 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpPost("courses/{courseId}/lessons/{lessonId}/complete")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<EnrollmentDto>> ToggleComplete(string courseId, string lessonId, CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -35,7 +35,7 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpPost("courses/{courseId}/lessons/{lessonId}/offline")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<EnrollmentDto>> ToggleOffline(string courseId, string lessonId, CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -43,7 +43,7 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpPost("courses/{courseId}/lessons/{lessonId}/bookmark")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<EnrollmentDto>> ToggleBookmark(string courseId, string lessonId, CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -51,7 +51,7 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpPost("courses/{courseId}/lessons/{lessonId}/quiz-attempt")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<QuizAttemptResultDto>> SubmitQuizAttempt(
         string courseId,
         string lessonId,
@@ -63,7 +63,7 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpGet("courses/{courseId}/notes")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<IReadOnlyList<ReflectionNoteDto>>> GetNotes(string courseId, CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -71,7 +71,7 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpPost("courses/{courseId}/notes")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<ReflectionNoteDto>> AddNote(string courseId, [FromBody] AddNoteBody body, CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;

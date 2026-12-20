@@ -454,14 +454,20 @@ public sealed class AdminOperationsService : IAdminOperationsService
 
     public async Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default)
     {
-        var list = await _db.Users.AsNoTracking().Where(u => u.Role == UserRole.Teacher).OrderBy(u => u.Name).ToListAsync(cancellationToken);
+        var list = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.Student)
+            .OrderBy(u => u.Name)
+            .ToListAsync(cancellationToken);
         return list.Select(AuthService.MapUser).ToList();
     }
 
     public async Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == teacherId && u.Role == UserRole.Teacher, cancellationToken)
-            ?? throw new NotFoundException($"Teacher '{teacherId}' not found.");
+        var user = await _db.Users.FirstOrDefaultAsync(
+                u => u.Id == teacherId && (u.Role == UserRole.Teacher || u.Role == UserRole.Student),
+                cancellationToken)
+            ?? throw new NotFoundException($"Learner '{teacherId}' not found.");
         user.Status = status;
         user.UpdatedAtUtc = DateTime.UtcNow;
 

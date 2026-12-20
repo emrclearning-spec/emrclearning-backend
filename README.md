@@ -1,6 +1,6 @@
-# OU Learning Hub — Backend API (.NET 8)
+# EMRC Learning Hub — Backend API (.NET 8)
 
-Standalone **Clean Architecture .NET 8 Web API** repository for **OU Learning Hub** (EMRC · Osmania University, Hyderabad), built separately from `emrclearning-frontend`.
+Standalone **Clean Architecture .NET 8 Web API** repository for **EMRC Learning Hub** (EMRC · Osmania University, Hyderabad), built separately from `emrclearning-frontend`.
 
 ## Architecture
 

@@ -38,7 +38,7 @@ public sealed class LiveSessionsController : ControllerBase
     }
 
     [HttpPost("{id}/booking")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<LiveSessionDto>> ToggleBooking(string id, CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;

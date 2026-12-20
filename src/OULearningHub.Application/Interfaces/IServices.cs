@@ -60,6 +60,7 @@ public interface IAuthService
 {
     Task<AuthResponse> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default);
     Task<AuthResponse> RegisterTeacherAsync(RegisterTeacherRequest request, string? ipAddress, CancellationToken cancellationToken = default);
+    Task<AuthResponse> RegisterStudentAsync(RegisterStudentRequest request, string? ipAddress, CancellationToken cancellationToken = default);
     Task<AuthResponse> RefreshAsync(RefreshTokenRequest request, string? ipAddress, CancellationToken cancellationToken = default);
     Task RevokeRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken = default);
     Task<UserProfileDto> GetProfileAsync(string userId, CancellationToken cancellationToken = default);
@@ -68,7 +69,7 @@ public interface IAuthService
 
 public interface ICourseService
 {
-    Task<IReadOnlyList<CourseDto>> GetAllAsync(bool publishedOnly, string? categoryId, string? search, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CourseDto>> GetAllAsync(bool publishedOnly, string? categoryId, string? search, CourseAudienceRole? audienceRole = null, CancellationToken cancellationToken = default);
     Task<CourseDto> GetByIdAsync(string id, bool includeUnpublished, CancellationToken cancellationToken = default);
     Task<CourseDto> CreateAsync(UpsertCourseRequest request, string adminUserId, string adminEmail, CancellationToken cancellationToken = default);
     Task<CourseDto> UpdateAsync(string id, UpsertCourseRequest request, string adminUserId, string adminEmail, CancellationToken cancellationToken = default);

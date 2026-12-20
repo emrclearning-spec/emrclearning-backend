@@ -1,5 +1,5 @@
 /* ============================================================================
-   OU Learning Hub — Analytics Views & Stored Procedures
+   EMRC Learning Hub — Analytics Views & Stored Procedures
    Migration: V003__AnalyticsViewsAndProcs.sql
    Notes:     Supports Admin Dashboard analytics, format breakdown reporting,
               and safe transactional enrollment reconciliation.

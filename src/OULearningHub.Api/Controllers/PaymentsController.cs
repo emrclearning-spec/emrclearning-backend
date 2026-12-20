@@ -17,7 +17,7 @@ public sealed class PaymentsController : ControllerBase
     public PaymentsController(IPaymentService payments) => _payments = payments;
 
     [HttpPost("razorpay/order")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     [EnableRateLimiting("payments")]
     public async Task<ActionResult<RazorpayOrderResponse>> CreateRazorpayOrder(
         [FromBody] CreateRazorpayOrderRequest request,
@@ -28,7 +28,7 @@ public sealed class PaymentsController : ControllerBase
     }
 
     [HttpPost("razorpay/verify")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     [EnableRateLimiting("payments")]
     public async Task<ActionResult<IReadOnlyList<PurchaseDto>>> VerifyRazorpayPayment(
         [FromBody] VerifyRazorpayPaymentRequest request,
@@ -56,7 +56,7 @@ public sealed class PaymentsController : ControllerBase
     }
 
     [HttpGet("my")]
-    [Authorize(Roles = "Teacher")]
+    [Authorize(Roles = "Teacher,Student")]
     public async Task<ActionResult<IReadOnlyList<PurchaseDto>>> GetMyPurchases(CancellationToken ct)
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;

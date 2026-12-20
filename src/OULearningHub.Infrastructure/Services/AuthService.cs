@@ -83,12 +83,45 @@ public sealed class AuthService : IAuthService
         return response;
     }
 
-    public async Task<AuthResponse> RegisterTeacherAsync(
+    public Task<AuthResponse> RegisterTeacherAsync(
         RegisterTeacherRequest request,
         string? ipAddress,
         CancellationToken cancellationToken = default)
+        => RegisterWithRoleAsync(
+            request.Name,
+            request.Email,
+            request.Password,
+            request.School,
+            request.Subject,
+            UserRole.Teacher,
+            ipAddress,
+            cancellationToken);
+
+    public Task<AuthResponse> RegisterStudentAsync(
+        RegisterStudentRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+        => RegisterWithRoleAsync(
+            request.Name,
+            request.Email,
+            request.Password,
+            request.Institution,
+            request.ProgramOrSubject,
+            UserRole.Student,
+            ipAddress,
+            cancellationToken);
+
+    private async Task<AuthResponse> RegisterWithRoleAsync(
+        string name,
+        string email,
+        string password,
+        string school,
+        string subject,
+        UserRole role,
+        string? ipAddress,
+        CancellationToken cancellationToken)
     {
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var normalizedEmail = email.Trim().ToLowerInvariant();
         var exists = await _db.Users.AnyAsync(
             u => u.Email.ToLower() == normalizedEmail,
             cancellationToken
@@ -99,22 +132,25 @@ public sealed class AuthService : IAuthService
             throw new ConflictDomainException("An account with this email already exists.");
         }
 
-        var parts = request.Name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var initials = string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
-        if (string.IsNullOrEmpty(initials)) initials = "ED";
+        if (string.IsNullOrEmpty(initials)) initials = role == UserRole.Student ? "ST" : "ED";
 
-        // Public registration ALWAYS enforces Teacher role (privilege-escalation protection)
+        // Public registration strictly permits Teacher or Student only (never Admin)
+        var prefix = role == UserRole.Student ? "usr-student" : "usr-teacher";
         var user = new User
         {
-            Id = $"usr-teacher-{Guid.NewGuid():N}"[..24],
-            Name = request.Name.Trim(),
+            Id = $"{prefix}-{Guid.NewGuid():N}"[..24],
+            Name = name.Trim(),
             Email = normalizedEmail,
-            PasswordHash = _hasher.HashPassword(request.Password),
-            Role = UserRole.Teacher,
-            School = request.School.Trim(),
-            Subject = request.Subject.Trim(),
+            PasswordHash = _hasher.HashPassword(password),
+            Role = role,
+            School = school.Trim(),
+            Subject = subject.Trim(),
             Initials = initials,
-            Bio = "Classroom educator pursuing accredited professional development on OU Learning Hub.",
+            Bio = role == UserRole.Student
+                ? "Student enrolled in Sanskrit Academy & EMRC Learning Hub subject tracks."
+                : "Classroom educator pursuing accredited professional development on EMRC Learning Hub.",
             Status = UserStatus.Active,
             PdHoursTarget = 30m,
             JoinedAtUtc = DateTime.UtcNow,

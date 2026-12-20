@@ -33,6 +33,15 @@ public sealed class AuthController : ControllerBase
         return Ok(await _auth.RegisterTeacherAsync(request, ip, ct));
     }
 
+    [HttpPost("register-student")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<AuthResponse>> RegisterStudent([FromBody] RegisterStudentRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        return Ok(await _auth.RegisterStudentAsync(request, ip, ct));
+    }
+
     [HttpPost("refresh")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]

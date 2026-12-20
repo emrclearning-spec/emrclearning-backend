@@ -1,5 +1,5 @@
 /* ============================================================================
-   OU Learning Hub — DB-First Authoritative Azure SQL Schema Migration
+   EMRC Learning Hub — DB-First Authoritative Azure SQL Schema Migration
    Migration: V001__InitialSchema.sql
    Target:    Azure SQL Database / SQL Server 2019+
    Notes:     Strictly defines Teacher & Admin roles (no student role),
@@ -328,7 +328,7 @@ BEGIN
         CREATE INDEX IX_AuditLogs_Actor ON dbo.AuditLogs (ActorUserId);
 
         INSERT INTO dbo.__SchemaMigrations (MigrationId, Description)
-        VALUES (N'V001__InitialSchema', N'Initial DB-First Azure SQL schema for OU Learning Hub');
+        VALUES (N'V001__InitialSchema', N'Initial DB-First Azure SQL schema for EMRC Learning Hub');
 
         COMMIT TRANSACTION;
     END TRY

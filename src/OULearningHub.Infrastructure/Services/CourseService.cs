@@ -24,6 +24,7 @@ public sealed class CourseService : ICourseService
         bool publishedOnly,
         string? categoryId,
         string? search,
+        CourseAudienceRole? audienceRole = null,
         CancellationToken cancellationToken = default)
     {
         var query = _db.Courses
@@ -38,6 +39,17 @@ public sealed class CourseService : ICourseService
         if (publishedOnly)
         {
             query = query.Where(c => c.Status == CourseStatus.Published);
+        }
+
+        if (audienceRole is not null)
+        {
+            query = audienceRole.Value switch
+            {
+                CourseAudienceRole.Teacher => query.Where(c => c.TargetAudienceRole == CourseAudienceRole.Teacher || c.TargetAudienceRole == CourseAudienceRole.Both),
+                CourseAudienceRole.Student => query.Where(c => c.TargetAudienceRole == CourseAudienceRole.Student || c.TargetAudienceRole == CourseAudienceRole.Both),
+                CourseAudienceRole.Both => query.Where(c => c.TargetAudienceRole == CourseAudienceRole.Both),
+                _ => query
+            };
         }
 
         if (!string.IsNullOrWhiteSpace(categoryId) && !categoryId.Equals("all", StringComparison.OrdinalIgnoreCase))
@@ -121,6 +133,7 @@ public sealed class CourseService : ICourseService
             Difficulty = request.Difficulty.Trim(),
             PdHours = request.PdHours,
             Status = request.Status,
+            TargetAudienceRole = request.TargetAudienceRole,
             TagsCsv = string.Join(',', request.Tags),
             BadgeLabel = request.Status == CourseStatus.Draft ? "Draft" : "Online · Offline · Live",
             BadgeTone = request.Status == CourseStatus.Pending ? "secondary" : "primary",
@@ -180,6 +193,7 @@ public sealed class CourseService : ICourseService
         course.Difficulty = request.Difficulty.Trim();
         course.PdHours = request.PdHours;
         course.Status = request.Status;
+        course.TargetAudienceRole = request.TargetAudienceRole;
         course.TagsCsv = string.Join(',', request.Tags);
         course.OnlinePriceInr = request.Pricing.Online;
         course.OfflinePriceInr = request.Pricing.Offline;
@@ -381,6 +395,7 @@ public sealed class CourseService : ICourseService
             c.Difficulty,
             c.PdHours,
             c.Status.ToString().ToLowerInvariant(),
+            c.TargetAudienceRole.ToString().ToLowerInvariant(),
             tags,
             c.BadgeLabel,
             c.BadgeTone,

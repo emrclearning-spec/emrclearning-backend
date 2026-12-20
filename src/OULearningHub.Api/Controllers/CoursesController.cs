@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using OULearningHub.Application.DTOs;
 using OULearningHub.Application.Interfaces;
+using OULearningHub.Domain.Enums;
 
 namespace OULearningHub.Api.Controllers;
 
@@ -19,12 +20,13 @@ public sealed class CoursesController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<CourseDto>>> GetAll(
         [FromQuery] string? categoryId,
         [FromQuery] string? q,
+        [FromQuery] CourseAudienceRole? audience,
         [FromQuery] bool includeAll = false,
         CancellationToken ct = default)
     {
         var isAdmin = User.IsInRole("Admin");
         var publishedOnly = !(includeAll && isAdmin);
-        return Ok(await _courses.GetAllAsync(publishedOnly, categoryId, q, ct));
+        return Ok(await _courses.GetAllAsync(publishedOnly, categoryId, q, audience, ct));
     }
 
     [HttpGet("{id}")]

@@ -121,6 +121,7 @@ public sealed class WorkflowTests
                 Difficulty: "Intermediate",
                 PdHours: 4m,
                 Status: CourseStatus.Published,
+                TargetAudienceRole: CourseAudienceRole.Both,
                 Tags: ["featured"],
                 Pricing: new CoursePricingDto(1000m, 1800m, 3000m, 2500m, "OU2026"),
                 LearningObjectives: ["Apply 4-quadrant design"],
@@ -191,5 +192,81 @@ public sealed class WorkflowTests
         Assert.Single(enrollments);
         Assert.Equal(100, enrollments[0].ProgressPercent);
         Assert.NotNull(enrollments[0].CertificateCode);
+    }
+
+    [Fact]
+    public async Task RegisterStudent_And_AdminAudienceFiltering_Works()
+    {
+        await using var db = CreateInMemoryDb();
+        var jwtOpts = Options.Create(new JwtOptions
+        {
+            Issuer = "https://api.oulearninghub.in",
+            Audience = "https://oulearninghub.in",
+            SigningKey = "TEST_ONLY_SIGNING_KEY_WITH_AT_LEAST_32_BYTES_1234",
+            AccessTokenMinutes = 15,
+            RefreshTokenDays = 7
+        });
+        var audit = new SqlAuditLogger(db);
+        var auth = new AuthService(db, new Pbkdf2PasswordHasherService(), new JwtTokenService(jwtOpts), audit, jwtOpts);
+
+        var studentAuth = await auth.RegisterStudentAsync(
+            new RegisterStudentRequest("Priya Menon", "priya.skt@osmania.ac.in", "SanskritPass#1", "Sanskrit Academy OU", "B.A. Sanskrit"),
+            "127.0.0.1");
+        Assert.Equal("Student", studentAuth.User.Role);
+
+        db.Categories.Add(new Category
+        {
+            Id = "cat-sanskrit",
+            Slug = "sanskrit",
+            Name = "Sanskrit Vyakarana",
+            Description = "Sanskrit Academy",
+            Icon = "book-open",
+            ColorVariant = "primary"
+        });
+        db.Courses.AddRange(
+            new Course
+            {
+                Id = "c-teacher",
+                Title = "Faculty Pedagogy",
+                Subtitle = "Teachers only",
+                Description = "Pedagogy workshop for university teachers.",
+                CategoryId = "cat-sanskrit",
+                Status = CourseStatus.Published,
+                TargetAudienceRole = CourseAudienceRole.Teacher
+            },
+            new Course
+            {
+                Id = "c-student",
+                Title = "OU Sem-I Sanskrit",
+                Subtitle = "Students only",
+                Description = "Sanskrit grammar & Sandhulu for UG students.",
+                CategoryId = "cat-sanskrit",
+                Status = CourseStatus.Published,
+                TargetAudienceRole = CourseAudienceRole.Student
+            },
+            new Course
+            {
+                Id = "c-both",
+                Title = "Spoken Sanskrit Prathama Deeksha",
+                Subtitle = "Teachers & Students",
+                Description = "Sanskrit Academy spoken Sanskrit track.",
+                CategoryId = "cat-sanskrit",
+                Status = CourseStatus.Published,
+                TargetAudienceRole = CourseAudienceRole.Both
+            });
+        await db.SaveChangesAsync();
+
+        var courseService = new CourseService(db, audit);
+        var forStudents = await courseService.GetAllAsync(true, null, null, CourseAudienceRole.Student);
+        var forTeachers = await courseService.GetAllAsync(true, null, null, CourseAudienceRole.Teacher);
+
+        Assert.Equal(2, forStudents.Count);
+        Assert.Contains(forStudents, c => c.Id == "c-student");
+        Assert.Contains(forStudents, c => c.Id == "c-both");
+        Assert.DoesNotContain(forStudents, c => c.Id == "c-teacher");
+
+        Assert.Equal(2, forTeachers.Count);
+        Assert.Contains(forTeachers, c => c.Id == "c-teacher");
+        Assert.Contains(forTeachers, c => c.Id == "c-both");
     }
 }

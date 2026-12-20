@@ -44,6 +44,7 @@ public sealed class Course
     public string Difficulty { get; set; } = "Intermediate";
     public decimal PdHours { get; set; } = 4.00m;
     public CourseStatus Status { get; set; } = CourseStatus.Draft;
+    public CourseAudienceRole TargetAudienceRole { get; set; } = CourseAudienceRole.Teacher;
     public string TagsCsv { get; set; } = string.Empty;
     public string BadgeLabel { get; set; } = string.Empty;
     public string BadgeTone { get; set; } = "primary";
