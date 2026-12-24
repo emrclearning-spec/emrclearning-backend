@@ -32,6 +32,20 @@ BEGIN
             CREATE INDEX IX_Courses_Audience_Status ON dbo.Courses (TargetAudienceRole, Status);
         END
 
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.__SchemaMigrations WHERE MigrationId = N'V004__StudentPortalAndCourseAudience')
+BEGIN
+    BEGIN TRANSACTION;
+    BEGIN TRY
+
         /* 3. Seed Sanskrit Academy Osmania University Categories */
         MERGE dbo.Categories AS Target
         USING (VALUES
