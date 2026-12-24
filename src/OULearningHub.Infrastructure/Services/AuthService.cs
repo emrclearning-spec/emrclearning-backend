@@ -92,7 +92,7 @@ public sealed class AuthService : IAuthService
             request.Email,
             request.Password,
             request.School,
-            request.Subject,
+            request.Subject?.Trim() ?? string.Empty,
             UserRole.Teacher,
             ipAddress,
             cancellationToken);
@@ -105,8 +105,8 @@ public sealed class AuthService : IAuthService
             request.Name,
             request.Email,
             request.Password,
-            request.Institution,
-            request.ProgramOrSubject,
+            request.Institution?.Trim() ?? string.Empty,
+            request.ProgramOrSubject?.Trim() ?? string.Empty,
             UserRole.Student,
             ipAddress,
             cancellationToken);
