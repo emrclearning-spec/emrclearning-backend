@@ -121,6 +121,7 @@ public interface ILiveSessionService
 public interface IAdminOperationsService
 {
     Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<UserProfileDto>> GetStudentsAsync(CancellationToken cancellationToken = default);
     Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default);
     Task<PricingSettingsDto> GetPricingSettingsAsync(CancellationToken cancellationToken = default);
     Task<PricingSettingsDto> UpdatePricingSettingsAsync(PricingSettingsDto dto, string adminId, string adminEmail, CancellationToken cancellationToken = default);

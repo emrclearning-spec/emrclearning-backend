@@ -87,7 +87,7 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(allowedOrigins)
                   .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                  .WithHeaders("Authorization", "Content-Type", "X-Idempotency-Key");
+                  .WithHeaders("Authorization", "Content-Type", "X-Idempotency-Key", "X-Demo-User-Id");
         }
     });
 });

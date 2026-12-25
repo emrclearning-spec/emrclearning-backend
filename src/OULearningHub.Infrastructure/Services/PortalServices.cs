@@ -456,7 +456,17 @@ public sealed class AdminOperationsService : IAdminOperationsService
     {
         var list = await _db.Users
             .AsNoTracking()
-            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.Student)
+            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.Admin)
+            .OrderBy(u => u.Name)
+            .ToListAsync(cancellationToken);
+        return list.Select(AuthService.MapUser).ToList();
+    }
+
+    public async Task<IReadOnlyList<UserProfileDto>> GetStudentsAsync(CancellationToken cancellationToken = default)
+    {
+        var list = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role == UserRole.Student)
             .OrderBy(u => u.Name)
             .ToListAsync(cancellationToken);
         return list.Select(AuthService.MapUser).ToList();
