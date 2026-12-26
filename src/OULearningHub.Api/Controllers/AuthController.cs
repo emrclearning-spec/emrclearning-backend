@@ -12,8 +12,41 @@ namespace OULearningHub.Api.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly IAuthService _auth;
+    private readonly IPasswordTransportCryptoService _crypto;
+    private readonly IZohoOtpService _otp;
 
-    public AuthController(IAuthService auth) => _auth = auth;
+    public AuthController(
+        IAuthService auth,
+        IPasswordTransportCryptoService crypto,
+        IZohoOtpService otp)
+    {
+        _auth = auth;
+        _crypto = crypto;
+        _otp = otp;
+    }
+
+    [HttpGet("public-key")]
+    [AllowAnonymous]
+    public ActionResult<PublicKeyResponse> GetPublicKey()
+        => Ok(new PublicKeyResponse("RSA-OAEP-256", _crypto.GetPublicKeySpkiBase64()));
+
+    [HttpPost("send-otp")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> SendOtp([FromBody] SendOtpRequest request, CancellationToken ct)
+    {
+        var (expiresAtUtc, devPreviewOtp) = await _otp.SendOtpAsync(request.Email, request.Name, ct);
+        return Ok(new { expiresAtUtc, devPreviewOtp });
+    }
+
+    [HttpPost("verify-otp")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request, CancellationToken ct)
+    {
+        var verified = await _otp.VerifyOtpAsync(request.Email, request.OtpCode, false, ct);
+        return Ok(new { verified });
+    }
 
     [HttpPost("login")]
     [AllowAnonymous]

@@ -126,3 +126,28 @@ public sealed class SqlAuditLogger : IAuditLogger
         await _db.SaveChangesAsync(cancellationToken);
     }
 }
+
+public sealed class RsaPasswordTransportCryptoService : IPasswordTransportCryptoService
+{
+    private readonly RSA _rsa = RSA.Create(2048);
+
+    public string GetPublicKeySpkiBase64()
+        => Convert.ToBase64String(_rsa.ExportSubjectPublicKeyInfo());
+
+    public string DecryptPassword(string? encryptedPassword, string? fallbackPlainPassword)
+    {
+        if (!string.IsNullOrWhiteSpace(encryptedPassword))
+        {
+            var cipherBytes = Convert.FromBase64String(encryptedPassword.Trim());
+            var plainBytes = _rsa.Decrypt(cipherBytes, RSAEncryptionPadding.OaepSHA256);
+            return Encoding.UTF8.GetString(plainBytes);
+        }
+
+        if (!string.IsNullOrWhiteSpace(fallbackPlainPassword))
+        {
+            return fallbackPlainPassword;
+        }
+
+        throw new Domain.Exceptions.DomainException("Password is required.", "validation_error", 400);
+    }
+}

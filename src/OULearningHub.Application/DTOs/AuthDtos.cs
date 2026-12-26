@@ -5,23 +5,43 @@ namespace OULearningHub.Application.DTOs;
 
 public sealed record LoginRequest(
     [Required, EmailAddress, MaxLength(256)] string Email,
-    [Required, MinLength(6), MaxLength(128)] string Password
+    [MaxLength(128)] string? Password = null,
+    [MaxLength(2048)] string? EncryptedPassword = null
 );
 
 public sealed record RegisterTeacherRequest(
     [Required, MinLength(2), MaxLength(160)] string Name,
     [Required, EmailAddress, MaxLength(256)] string Email,
-    [Required, MinLength(8), MaxLength(128)] string Password,
-    [Required, MinLength(2), MaxLength(240)] string School,
-    [MaxLength(160)] string? Subject = null
+    [MaxLength(128)] string? Password = null,
+    [Required, MinLength(2), MaxLength(240)] string School = "",
+    [MaxLength(160)] string? Subject = null,
+    [MaxLength(2048)] string? EncryptedPassword = null,
+    [MaxLength(12)] string? OtpCode = null
 );
 
 public sealed record RegisterStudentRequest(
     [Required, MinLength(2), MaxLength(160)] string Name,
     [Required, EmailAddress, MaxLength(256)] string Email,
-    [Required, MinLength(8), MaxLength(128)] string Password,
+    [MaxLength(128)] string? Password = null,
     [MaxLength(240)] string? Institution = null,
-    [MaxLength(160)] string? ProgramOrSubject = null
+    [MaxLength(160)] string? ProgramOrSubject = null,
+    [MaxLength(2048)] string? EncryptedPassword = null,
+    [MaxLength(12)] string? OtpCode = null
+);
+
+public sealed record SendOtpRequest(
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [MaxLength(160)] string? Name = null
+);
+
+public sealed record VerifyOtpRequest(
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [Required, MinLength(6), MaxLength(12)] string OtpCode
+);
+
+public sealed record PublicKeyResponse(
+    string Algorithm,
+    string PublicKeySpkiBase64
 );
 
 public sealed record RefreshTokenRequest(

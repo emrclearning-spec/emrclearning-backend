@@ -31,6 +31,9 @@ public sealed class OULearningHubDbContext : DbContext
     public DbSet<LiveSessionBooking> LiveSessionBookings => Set<LiveSessionBooking>();
     public DbSet<ReflectionNote> ReflectionNotes => Set<ReflectionNote>();
     public DbSet<CourseQuestion> CourseQuestions => Set<CourseQuestion>();
+    public DbSet<CourseReview> CourseReviews => Set<CourseReview>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<EmailOtpVerification> EmailOtpVerifications => Set<EmailOtpVerification>();
     public DbSet<NotificationItem> Notifications => Set<NotificationItem>();
     public DbSet<PricingSettings> PricingSettings => Set<PricingSettings>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -239,6 +242,27 @@ public sealed class OULearningHubDbContext : DbContext
         {
             e.ToTable("AuditLogs", "dbo");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<CourseReview>(e =>
+        {
+            e.ToTable("CourseReviews", "dbo");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<Announcement>(e =>
+        {
+            e.ToTable("Announcements", "dbo");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<EmailOtpVerification>(e =>
+        {
+            e.ToTable("EmailOtpVerifications", "dbo");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasMaxLength(256).IsRequired();
+            e.Property(x => x.OtpHash).HasMaxLength(64).IsFixedLength().IsRequired();
+            e.HasIndex(x => x.Email);
         });
     }
 }

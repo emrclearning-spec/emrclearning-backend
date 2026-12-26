@@ -10,6 +10,26 @@ public interface IPasswordHasherService
     bool VerifyPassword(string password, string storedHash);
 }
 
+public interface IPasswordTransportCryptoService
+{
+    string GetPublicKeySpkiBase64();
+    string DecryptPassword(string? encryptedPassword, string? fallbackPlainPassword);
+}
+
+public interface IZohoOtpService
+{
+    Task<(DateTime ExpiresAtUtc, string? DevPreviewOtp)> SendOtpAsync(
+        string email,
+        string? name,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> VerifyOtpAsync(
+        string email,
+        string otpCode,
+        bool markConsumed,
+        CancellationToken cancellationToken = default);
+}
+
 public interface IJwtTokenService
 {
     (string AccessToken, DateTime ExpiresAtUtc) GenerateAccessToken(User user);

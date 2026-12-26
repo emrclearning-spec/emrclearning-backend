@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<AzureBlobOptions>(configuration.GetSection(AzureBlobOptions.SectionName));
         services.Configure<RazorpayOptions>(configuration.GetSection(RazorpayOptions.SectionName));
+        services.Configure<ZohoEmailOptions>(configuration.GetSection(ZohoEmailOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString("AzureSql");
         if (!string.IsNullOrWhiteSpace(connectionString))
@@ -45,8 +46,10 @@ public static class DependencyInjection
         });
 
         services.AddSingleton<IPasswordHasherService, Pbkdf2PasswordHasherService>();
+        services.AddSingleton<IPasswordTransportCryptoService, RsaPasswordTransportCryptoService>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IAzureBlobStorageService, AzureBlobStorageService>();
+        services.AddHttpClient<IZohoOtpService, ZohoOtpService>();
 
         services.AddScoped<IAuditLogger, SqlAuditLogger>();
         services.AddScoped<IAuthService, AuthService>();

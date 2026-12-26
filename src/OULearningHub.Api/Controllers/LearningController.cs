@@ -8,6 +8,7 @@ namespace OULearningHub.Api.Controllers;
 
 public sealed record AddNoteBody(string LessonId, string TimestampLabel, string Content);
 public sealed record AskQuestionBody(string LessonId, string QuestionText);
+public sealed record AnswerQuestionBody(string AnswerText);
 
 [ApiController]
 [Route("api/v1/learning")]
@@ -89,5 +90,40 @@ public sealed class LearningController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var authorName = User.FindFirstValue(ClaimTypes.Name) ?? "Educator";
         return Ok(await _enrollments.AskQuestionAsync(courseId, body.LessonId, userId, authorName, body.QuestionText, ct));
+    }
+
+    [HttpGet("questions")]
+    [Authorize(Roles = "Admin,TeacherAdmin")]
+    public async Task<ActionResult<IReadOnlyList<CourseQuestionDto>>> GetAllQuestions(CancellationToken ct)
+        => Ok(await _enrollments.GetAllQuestionsAsync(ct));
+
+    [HttpPatch("questions/{questionId}/answer")]
+    [Authorize(Roles = "Admin,TeacherAdmin")]
+    public async Task<ActionResult<CourseQuestionDto>> AnswerQuestion(string questionId, [FromBody] AnswerQuestionBody body, CancellationToken ct)
+    {
+        var answeredBy = User.FindFirstValue(ClaimTypes.Name) ?? "Teacher Admin";
+        return Ok(await _enrollments.AnswerQuestionAsync(questionId, body.AnswerText, $"{answeredBy} (Teacher Admin)", ct));
+    }
+
+    [HttpGet("courses/{courseId}/reviews")]
+    [AllowAnonymous]
+    public async Task<ActionResult<IReadOnlyList<CourseReviewDto>>> GetReviews(string courseId, CancellationToken ct)
+        => Ok(await _enrollments.GetReviewsAsync(courseId, ct));
+
+    [HttpPost("courses/{courseId}/reviews")]
+    public async Task<ActionResult<CourseReviewDto>> AddReview(string courseId, [FromBody] CreateCourseReviewRequest body, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var authorName = User.FindFirstValue(ClaimTypes.Name) ?? "Learner";
+        var role = User.FindFirstValue(ClaimTypes.Role) ?? "Teacher";
+        return Ok(await _enrollments.AddReviewAsync(courseId, userId, authorName, role, body, ct));
+    }
+
+    [HttpGet("courses/{courseId}/campus-pass")]
+    [Authorize(Roles = "Teacher,Student")]
+    public async Task<ActionResult<CampusPassDto>> GetCampusPass(string courseId, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.GetCampusPassAsync(userId, courseId, ct));
     }
 }

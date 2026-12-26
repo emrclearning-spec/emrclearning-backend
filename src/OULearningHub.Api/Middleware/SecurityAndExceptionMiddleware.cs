@@ -18,6 +18,8 @@ public sealed class SecurityHeadersMiddleware
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
         headers["X-Permitted-Cross-Domain-Policies"] = "none";
+        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+        headers["X-XSS-Protection"] = "0";
 
         var path = context.Request.Path.Value ?? string.Empty;
         if (path.StartsWith("/api/v1/auth", StringComparison.OrdinalIgnoreCase)

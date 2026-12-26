@@ -1,0 +1,177 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using OULearningHub.Application.Common;
+using OULearningHub.Application.Interfaces;
+using OULearningHub.Domain.Entities;
+using OULearningHub.Domain.Exceptions;
+using OULearningHub.Infrastructure.Persistence;
+
+namespace OULearningHub.Infrastructure.Services;
+
+public sealed class ZohoOtpService : IZohoOtpService
+{
+    private const int MaxOtpAttempts = 5;
+    private readonly OULearningHubDbContext _db;
+    private readonly HttpClient _http;
+    private readonly ZohoEmailOptions _options;
+    private readonly ILogger<ZohoOtpService> _logger;
+
+    public ZohoOtpService(
+        OULearningHubDbContext db,
+        HttpClient http,
+        IOptions<ZohoEmailOptions> options,
+        ILogger<ZohoOtpService> logger)
+    {
+        _db = db;
+        _http = http;
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    public async Task<(DateTime ExpiresAtUtc, string? DevPreviewOtp)> SendOtpAsync(
+        string email,
+        string? name,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var rawOtp = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var otpHash = HashOtp(normalizedEmail, rawOtp);
+        var expiresAt = DateTime.UtcNow.AddMinutes(Math.Clamp(_options.OtpExpirationMinutes, 3, 30));
+
+        var record = new EmailOtpVerification
+        {
+            Id = $"otp-{Guid.NewGuid():N}"[..16],
+            Email = normalizedEmail,
+            OtpHash = otpHash,
+            ExpiresAtUtc = expiresAt,
+            AttemptCount = 0,
+            IsVerified = false,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        _db.EmailOtpVerifications.Add(record);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(_options.SendMailToken))
+        {
+            await SendViaZohoApiAsync(normalizedEmail, name ?? "Learner", rawOtp, cancellationToken);
+            return (expiresAt, null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_options.SmtpHost) && !string.IsNullOrWhiteSpace(_options.SmtpUser))
+        {
+            await SendViaSmtpAsync(normalizedEmail, name ?? "Learner", rawOtp, cancellationToken);
+            return (expiresAt, null);
+        }
+
+        _logger.LogInformation(
+            "No external email provider configured; returning instant OTP preview for {Email}.",
+            normalizedEmail);
+
+        return (expiresAt, rawOtp);
+    }
+
+    public async Task<bool> VerifyOtpAsync(
+        string email,
+        string otpCode,
+        bool markConsumed,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var trimmedOtp = otpCode.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedOtp)) return false;
+
+        var record = await _db.EmailOtpVerifications
+            .Where(o => o.Email == normalizedEmail && o.ConsumedAtUtc == null)
+            .OrderByDescending(o => o.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (record is null || record.ExpiresAtUtc < DateTime.UtcNow)
+        {
+            throw new DomainException("OTP has expired or was not requested. Please request a new code.", "otp_expired", 400);
+        }
+
+        if (record.AttemptCount >= MaxOtpAttempts)
+        {
+            throw new ForbiddenDomainException("Too many invalid OTP attempts. Please request a new OTP.");
+        }
+
+        var expectedHash = HashOtp(normalizedEmail, trimmedOtp);
+        var match = CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(record.OtpHash),
+            Encoding.UTF8.GetBytes(expectedHash));
+
+        if (!match)
+        {
+            record.AttemptCount++;
+            await _db.SaveChangesAsync(cancellationToken);
+            throw new DomainException("Invalid verification OTP.", "invalid_otp", 400);
+        }
+
+        record.IsVerified = true;
+        if (markConsumed)
+        {
+            record.ConsumedAtUtc = DateTime.UtcNow;
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task SendViaZohoApiAsync(string toEmail, string toName, string otp, CancellationToken ct)
+    {
+        var payload = new
+        {
+            from = new { address = _options.FromAddress, name = _options.FromName },
+            to = new[]
+            {
+                new { email_address = new { address = toEmail, name = toName } }
+            },
+            subject = "EMRC Learning Hub — Email Verification OTP",
+            htmlbody = $"<div style='font-family:Inter,sans-serif;padding:24px'><h2>EMRC Learning Hub Verification</h2><p>Hello {System.Net.WebUtility.HtmlEncode(toName)},</p><p>Your one-time email verification code is:</p><p style='font-size:28px;font-weight:700;letter-spacing:4px;color:#0F4C81'>{otp}</p><p>This code expires in {_options.OtpExpirationMinutes} minutes. Never share it with anyone.</p></div>"
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, _options.ApiUrl);
+        req.Headers.TryAddWithoutValidation("Authorization", $"Zoho-enczapikey {_options.SendMailToken}");
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+        using var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            _logger.LogError("Zoho Mail API returned {Status}: {Body}", resp.StatusCode, body);
+            throw new DomainException("Unable to send verification email via Zoho.", "email_delivery_failed", 502);
+        }
+    }
+
+    private async Task SendViaSmtpAsync(string toEmail, string toName, string otp, CancellationToken ct)
+    {
+        using var client = new SmtpClient(_options.SmtpHost, _options.SmtpPort)
+        {
+            EnableSsl = true,
+            Credentials = new NetworkCredential(_options.SmtpUser, _options.SmtpPass),
+        };
+        using var mail = new MailMessage
+        {
+            From = new MailAddress(_options.FromAddress, _options.FromName),
+            Subject = "EMRC Learning Hub — Email Verification OTP",
+            IsBodyHtml = true,
+            Body = $"<div style='font-family:Inter,sans-serif;padding:24px'><h2>EMRC Learning Hub Verification</h2><p>Hello {WebUtility.HtmlEncode(toName)},</p><p>Your verification code is <strong style='font-size:24px;color:#0F4C81'>{otp}</strong>.</p><p>Valid for {_options.OtpExpirationMinutes} minutes.</p></div>",
+        };
+        mail.To.Add(new MailAddress(toEmail, toName));
+        await client.SendMailAsync(mail, ct);
+    }
+
+    private static string HashOtp(string email, string otp)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{email}:{otp}"));
+        return Convert.ToHexString(bytes);
+    }
+}

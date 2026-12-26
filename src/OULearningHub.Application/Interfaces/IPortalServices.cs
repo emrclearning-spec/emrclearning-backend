@@ -18,7 +18,8 @@ public sealed record UpsertCategoryRequest(
     [Required, MaxLength(120)] string Name,
     [Required, MaxLength(500)] string Description,
     [Required, MaxLength(64)] string Icon,
-    [Required] string ColorVariant
+    [Required] string ColorVariant,
+    int VideoCount = 12
 );
 
 public sealed record EnrollmentDto(
@@ -87,6 +88,47 @@ public sealed record DashboardAnalyticsDto(
     decimal LiveRevenueInr
 );
 
+public sealed record CourseReviewDto(
+    string Id,
+    string CourseId,
+    string AuthorName,
+    string AuthorRoleLabel,
+    int Rating,
+    string Comment,
+    DateTime CreatedAtUtc
+);
+
+public sealed record CreateCourseReviewRequest(
+    [Range(1, 5)] int Rating,
+    [Required, MaxLength(1200)] string Comment
+);
+
+public sealed record CampusPassDto(
+    string PassId,
+    string HolderName,
+    string Role,
+    string Institution,
+    string CourseId,
+    string CourseTitle,
+    string Venue,
+    string ValidHours
+);
+
+public sealed record AnnouncementDto(
+    string Id,
+    string Title,
+    string Message,
+    string Audience,
+    bool IsActive,
+    DateTime CreatedAtUtc
+);
+
+public sealed record CreateAnnouncementRequest(
+    [Required, MaxLength(200)] string Title,
+    [Required, MaxLength(1200)] string Message,
+    [Required] string Audience
+);
+
 public interface ICategoryService
 {
     Task<IReadOnlyList<CategoryDto>> GetAllAsync(CancellationToken cancellationToken = default);
@@ -107,6 +149,11 @@ public interface IEnrollmentService
     Task<ReflectionNoteDto> AddNoteAsync(string courseId, string lessonId, string teacherId, string timestampLabel, string content, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CourseQuestionDto>> GetQuestionsAsync(string courseId, CancellationToken cancellationToken = default);
     Task<CourseQuestionDto> AskQuestionAsync(string courseId, string lessonId, string userId, string authorName, string questionText, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CourseQuestionDto>> GetAllQuestionsAsync(CancellationToken cancellationToken = default);
+    Task<CourseQuestionDto> AnswerQuestionAsync(string questionId, string answerText, string answeredByName, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CourseReviewDto>> GetReviewsAsync(string courseId, CancellationToken cancellationToken = default);
+    Task<CourseReviewDto> AddReviewAsync(string courseId, string userId, string authorName, string authorRole, CreateCourseReviewRequest request, CancellationToken cancellationToken = default);
+    Task<CampusPassDto> GetCampusPassAsync(string userId, string courseId, CancellationToken cancellationToken = default);
 }
 
 public interface ILiveSessionService
@@ -118,11 +165,25 @@ public interface ILiveSessionService
     Task DeleteAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default);
 }
 
+public sealed record AdminCreateUserRequest(
+    [Required, MinLength(2), MaxLength(160)] string Name,
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [Required] UserRole Role,
+    [MaxLength(240)] string? School = null,
+    [MaxLength(160)] string? Subject = null
+);
+
 public interface IAdminOperationsService
 {
     Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<UserProfileDto>> GetStudentsAsync(CancellationToken cancellationToken = default);
     Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<UserProfileDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AnnouncementDto>> GetAnnouncementsAsync(string? audience = null, CancellationToken cancellationToken = default);
+    Task<AnnouncementDto> CreateAnnouncementAsync(CreateAnnouncementRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<AnnouncementDto> ToggleAnnouncementAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task DeleteAnnouncementAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default);
     Task<PricingSettingsDto> GetPricingSettingsAsync(CancellationToken cancellationToken = default);
     Task<PricingSettingsDto> UpdatePricingSettingsAsync(PricingSettingsDto dto, string adminId, string adminEmail, CancellationToken cancellationToken = default);
     Task<DashboardAnalyticsDto> GetDashboardAnalyticsAsync(CancellationToken cancellationToken = default);

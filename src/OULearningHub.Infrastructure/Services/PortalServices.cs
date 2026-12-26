@@ -39,7 +39,7 @@ public sealed class CategoryService : ICategoryService
             Description = request.Description.Trim(),
             Icon = request.Icon.Trim(),
             ColorVariant = request.ColorVariant,
-            VideoCount = 0
+            VideoCount = Math.Max(0, request.VideoCount)
         };
         _db.Categories.Add(category);
         await _db.SaveChangesAsync(cancellationToken);
@@ -56,6 +56,7 @@ public sealed class CategoryService : ICategoryService
         category.Description = request.Description.Trim();
         category.Icon = request.Icon.Trim();
         category.ColorVariant = request.ColorVariant;
+        if (request.VideoCount > 0) category.VideoCount = request.VideoCount;
         await _db.SaveChangesAsync(cancellationToken);
         await _audit.LogAsync("category.update", "Category", id, adminId, adminEmail, "Admin", category.Name, null, cancellationToken);
         return new CategoryDto(category.Id, category.Slug, category.Name, category.Description, category.Icon, category.ColorVariant, category.VideoCount);
@@ -249,6 +250,45 @@ public sealed class EnrollmentService : IEnrollmentService
         _db.CourseQuestions.Add(qa);
         await _db.SaveChangesAsync(cancellationToken);
         return new CourseQuestionDto(qa.Id, qa.CourseId, qa.LessonId, qa.AuthorUserId, qa.AuthorName, qa.QuestionText, qa.AnswerText, qa.AnsweredByName, qa.CreatedAtUtc, qa.AnsweredAtUtc);
+    }
+
+    public async Task<IReadOnlyList<CourseQuestionDto>> GetAllQuestionsAsync(CancellationToken cancellationToken = default)
+    {
+        var list = await _db.CourseQuestions.AsNoTracking().OrderByDescending(q => q.CreatedAtUtc).ToListAsync(cancellationToken);
+        return list.Select(q => new CourseQuestionDto(q.Id, q.CourseId, q.LessonId, q.AuthorUserId, q.AuthorName, q.QuestionText, q.AnswerText, q.AnsweredByName, q.CreatedAtUtc, q.AnsweredAtUtc)).ToList();
+    }
+
+    public async Task<CourseQuestionDto> AnswerQuestionAsync(string questionId, string answerText, string answeredByName, CancellationToken cancellationToken = default)
+    {
+        var qa = await _db.CourseQuestions.FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken) ?? throw new NotFoundException("Question not found.");
+        qa.AnswerText = answerText.Trim();
+        qa.AnsweredByName = answeredByName.Trim();
+        qa.AnsweredAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        return new CourseQuestionDto(qa.Id, qa.CourseId, qa.LessonId, qa.AuthorUserId, qa.AuthorName, qa.QuestionText, qa.AnswerText, qa.AnsweredByName, qa.CreatedAtUtc, qa.AnsweredAtUtc);
+    }
+
+    public async Task<IReadOnlyList<CourseReviewDto>> GetReviewsAsync(string courseId, CancellationToken cancellationToken = default)
+    {
+        var list = await _db.CourseReviews.AsNoTracking().Where(r => r.CourseId == courseId).OrderByDescending(r => r.CreatedAtUtc).ToListAsync(cancellationToken);
+        return list.Select(r => new CourseReviewDto(r.Id, r.CourseId, r.AuthorName, r.AuthorRoleLabel, r.Rating, r.Comment, r.CreatedAtUtc)).ToList();
+    }
+
+    public async Task<CourseReviewDto> AddReviewAsync(string courseId, string userId, string authorName, string authorRole, CreateCourseReviewRequest request, CancellationToken cancellationToken = default)
+    {
+        var review = new CourseReview { Id = $"rev-{Guid.NewGuid():N}"[..16], CourseId = courseId, AuthorUserId = userId, AuthorName = authorName, AuthorRoleLabel = authorRole, Rating = Math.Clamp(request.Rating, 1, 5), Comment = request.Comment.Trim(), CreatedAtUtc = DateTime.UtcNow };
+        _db.CourseReviews.Add(review);
+        await _db.SaveChangesAsync(cancellationToken);
+        return new CourseReviewDto(review.Id, review.CourseId, review.AuthorName, review.AuthorRoleLabel, review.Rating, review.Comment, review.CreatedAtUtc);
+    }
+
+    public async Task<CampusPassDto> GetCampusPassAsync(string userId, string courseId, CancellationToken cancellationToken = default)
+    {
+        _ = await _db.Enrollments.AsNoTracking().FirstOrDefaultAsync(e => e.TeacherId == userId && e.CourseId == courseId, cancellationToken) ?? throw new ForbiddenDomainException("Offline enrollment not found for this course.");
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, cancellationToken) ?? throw new NotFoundException("User not found.");
+        var course = await _db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == courseId, cancellationToken) ?? throw new NotFoundException("Course not found.");
+        var suffix = user.Id.Length >= 4 ? user.Id[^4..].ToUpperInvariant() : user.Id.ToUpperInvariant();
+        return new CampusPassDto($"OU-PASS-{course.Id.ToUpperInvariant()}-{suffix}", user.Name, user.Role.ToString(), user.School, course.Id, course.Title, "EMRC Building & Academic Media Lab, Osmania University Main Campus, Hyderabad - 500007", "Mon-Sat, 09:00-17:30 IST");
     }
 
     private async Task<EnrollmentDto> UpdateProgressFlagAsync(
@@ -456,7 +496,7 @@ public sealed class AdminOperationsService : IAdminOperationsService
     {
         var list = await _db.Users
             .AsNoTracking()
-            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.Admin)
+            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.TeacherAdmin || u.Role == UserRole.Admin)
             .OrderBy(u => u.Name)
             .ToListAsync(cancellationToken);
         return list.Select(AuthService.MapUser).ToList();
@@ -475,7 +515,7 @@ public sealed class AdminOperationsService : IAdminOperationsService
     public async Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default)
     {
         var user = await _db.Users.FirstOrDefaultAsync(
-                u => u.Id == teacherId && (u.Role == UserRole.Teacher || u.Role == UserRole.Student),
+                u => u.Id == teacherId && (u.Role == UserRole.Teacher || u.Role == UserRole.TeacherAdmin || u.Role == UserRole.Student),
                 cancellationToken)
             ?? throw new NotFoundException($"Learner '{teacherId}' not found.");
         user.Status = status;
@@ -490,6 +530,81 @@ public sealed class AdminOperationsService : IAdminOperationsService
         await _db.SaveChangesAsync(cancellationToken);
         await _audit.LogAsync("teacher.status_change", "User", teacherId, adminId, adminEmail, "Admin", status.ToString(), null, cancellationToken);
         return AuthService.MapUser(user);
+    }
+
+    public async Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken) ?? throw new NotFoundException("User not found.");
+        user.Role = role;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        await _audit.LogAsync("user.role_change", "User", userId, adminId, adminEmail, "Admin", role.ToString(), null, cancellationToken);
+        return AuthService.MapUser(user);
+    }
+
+    public async Task<IReadOnlyList<AnnouncementDto>> GetAnnouncementsAsync(string? audience = null, CancellationToken cancellationToken = default)
+    {
+        var query = _db.Announcements.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(audience)) { var norm = audience.Trim().ToLowerInvariant(); query = query.Where(a => a.Audience == norm || a.Audience == "all"); }
+        var list = await query.OrderByDescending(a => a.CreatedAtUtc).ToListAsync(cancellationToken);
+        return list.Select(a => new AnnouncementDto(a.Id, a.Title, a.Message, a.Audience, a.IsActive, a.CreatedAtUtc)).ToList();
+    }
+
+    public async Task<UserProfileDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken))
+        {
+            throw new ConflictDomainException("An account with this email already exists.");
+        }
+
+        var parts = request.Name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var initials = string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
+        if (string.IsNullOrEmpty(initials)) initials = "US";
+
+        var user = new User
+        {
+            Id = $"usr-{Guid.NewGuid():N}"[..16],
+            Name = request.Name.Trim(),
+            Email = normalizedEmail,
+            PasswordHash = new Security.Pbkdf2PasswordHasherService().HashPassword("password123"),
+            Role = request.Role,
+            School = string.IsNullOrWhiteSpace(request.School) ? "Osmania University, Hyderabad" : request.School.Trim(),
+            Subject = string.IsNullOrWhiteSpace(request.Subject) ? request.Role.ToString() : request.Subject.Trim(),
+            Initials = initials,
+            Bio = $"{request.Role} account created by Admin.",
+            Status = UserStatus.Active,
+            JoinedAtUtc = DateTime.UtcNow,
+            PdHoursTarget = 30m
+        };
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(cancellationToken);
+        await _audit.LogAsync("user.create", "User", user.Id, adminId, adminEmail, "Admin", user.Role.ToString(), null, cancellationToken);
+        return AuthService.MapUser(user);
+    }
+
+    public async Task<AnnouncementDto> CreateAnnouncementAsync(CreateAnnouncementRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    {
+        var item = new Announcement { Id = $"ann-{Guid.NewGuid():N}"[..16], Title = request.Title.Trim(), Message = request.Message.Trim(), Audience = request.Audience.Trim().ToLowerInvariant(), IsActive = true, CreatedAtUtc = DateTime.UtcNow };
+        _db.Announcements.Add(item);
+        await _db.SaveChangesAsync(cancellationToken);
+        await _audit.LogAsync("announcement.create", "Announcement", item.Id, adminId, adminEmail, "Admin", item.Title, null, cancellationToken);
+        return new AnnouncementDto(item.Id, item.Title, item.Message, item.Audience, item.IsActive, item.CreatedAtUtc);
+    }
+
+    public async Task<AnnouncementDto> ToggleAnnouncementAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    {
+        var item = await _db.Announcements.FirstOrDefaultAsync(a => a.Id == id, cancellationToken) ?? throw new NotFoundException("Announcement not found.");
+        item.IsActive = !item.IsActive;
+        await _db.SaveChangesAsync(cancellationToken);
+        return new AnnouncementDto(item.Id, item.Title, item.Message, item.Audience, item.IsActive, item.CreatedAtUtc);
+    }
+
+    public async Task DeleteAnnouncementAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    {
+        var item = await _db.Announcements.FirstOrDefaultAsync(a => a.Id == id, cancellationToken) ?? throw new NotFoundException("Announcement not found.");
+        _db.Announcements.Remove(item);
+        await _db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<PricingSettingsDto> GetPricingSettingsAsync(CancellationToken cancellationToken = default)

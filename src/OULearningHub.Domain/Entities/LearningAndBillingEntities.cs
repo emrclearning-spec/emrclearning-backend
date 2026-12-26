@@ -162,3 +162,37 @@ public sealed class AuditLog
     public string? IpAddress { get; set; }
     public DateTime OccurredAtUtc { get; set; } = DateTime.UtcNow;
 }
+
+public sealed class CourseReview
+{
+    public string Id { get; set; } = string.Empty;
+    public string CourseId { get; set; } = string.Empty;
+    public string AuthorUserId { get; set; } = string.Empty;
+    public string AuthorName { get; set; } = string.Empty;
+    public string AuthorRoleLabel { get; set; } = "Teacher";
+    public int Rating { get; set; } = 5;
+    public string Comment { get; set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class Announcement
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string Audience { get; set; } = "all";
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class EmailOtpVerification
+{
+    public string Id { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string OtpHash { get; set; } = string.Empty;
+    public DateTime ExpiresAtUtc { get; set; }
+    public int AttemptCount { get; set; }
+    public bool IsVerified { get; set; }
+    public DateTime? ConsumedAtUtc { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}

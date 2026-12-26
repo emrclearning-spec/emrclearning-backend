@@ -29,3 +29,18 @@ public sealed class RazorpayOptions
     public string WebhookSecret { get; set; } = string.Empty;
     public string BaseUrl { get; set; } = "https://api.razorpay.com/v1/";
 }
+
+public sealed class ZohoEmailOptions
+{
+    public const string SectionName = "ZohoEmail";
+    public string ApiUrl { get; set; } = "https://api.zeptomail.in/v1.1/email";
+    public string SendMailToken { get; set; } = string.Empty;
+    public string SmtpHost { get; set; } = string.Empty;
+    public int SmtpPort { get; set; } = 587;
+    public string SmtpUser { get; set; } = string.Empty;
+    public string SmtpPass { get; set; } = string.Empty;
+    public string FromAddress { get; set; } = "noreply@emrc-learning-hub.osmania.ac.in";
+    public string FromName { get; set; } = "EMRC Learning Hub";
+    public int OtpExpirationMinutes { get; set; } = 10;
+    public bool RequireOtpOnRegister { get; set; } = false;
+}

@@ -269,4 +269,88 @@ public sealed class WorkflowTests
         Assert.Contains(forTeachers, c => c.Id == "c-teacher");
         Assert.Contains(forTeachers, c => c.Id == "c-both");
     }
+
+    [Fact]
+    public async Task TeacherAdminQa_Reviews_CampusPass_And_AdminRoles_Work()
+    {
+        await using var db = CreateInMemoryDb();
+        var audit = new SqlAuditLogger(db);
+
+        db.Users.AddRange(
+            new User
+            {
+                Id = "usr-stu-qa",
+                Name = "Arjun Sharma",
+                Email = "arjun.qa@osmania.ac.in",
+                PasswordHash = "hash",
+                Role = UserRole.Student,
+                School = "OU Arts College",
+                Subject = "Sanskrit",
+                Initials = "AS"
+            },
+            new User
+            {
+                Id = "usr-ta-1",
+                Name = "Prof. Patrick Anthony",
+                Email = "ta@osmania.ac.in",
+                PasswordHash = "hash",
+                Role = UserRole.TeacherAdmin,
+                School = "EMRC OU",
+                Subject = "Q&A Mentor",
+                Initials = "PA"
+            });
+
+        db.Courses.Add(new Course
+        {
+            Id = "crs-qa-1",
+            Title = "OU Sem-I Sanskrit",
+            Subtitle = "Sandhulu & Shabdas",
+            Description = "Complete Sem-I Sanskrit",
+            CategoryId = "cat-sanskrit",
+            Status = CourseStatus.Published,
+            TargetAudienceRole = CourseAudienceRole.Student,
+            QaAdminGroupCsv = "Prof. Patrick Anthony"
+        });
+
+        db.Enrollments.Add(new Enrollment
+        {
+            Id = "enr-qa-1",
+            TeacherId = "usr-stu-qa",
+            CourseId = "crs-qa-1",
+            AccessFormat = AccessFormat.Offline,
+            IsOfflinePackageDownloaded = true
+        });
+        await db.SaveChangesAsync();
+
+        var enrollmentService = new EnrollmentService(
+            db,
+            new AzureBlobStorageService(Options.Create(new AzureBlobOptions())),
+            Options.Create(new AzureBlobOptions()));
+        var adminOps = new AdminOperationsService(db, audit);
+
+        // 1. Student asks a question, TeacherAdmin answers it
+        var asked = await enrollmentService.AskQuestionAsync("crs-qa-1", "les-1", "usr-stu-qa", "Arjun Sharma", "How does Yan Sandhi work?");
+        var answered = await enrollmentService.AnswerQuestionAsync(asked.Id, "When i/u/r is followed by a dissimilar vowel, it becomes y/v/r.", "Prof. Patrick Anthony (Teacher Admin)");
+        Assert.NotNull(answered.AnsweredAtUtc);
+        Assert.Equal("Prof. Patrick Anthony (Teacher Admin)", answered.AnsweredByName);
+
+        // 2. Student posts a rating & review
+        var rev = await enrollmentService.AddReviewAsync("crs-qa-1", "usr-stu-qa", "Arjun Sharma", "Student", new CreateCourseReviewRequest(5, "Very clear explanation!"));
+        var reviews = await enrollmentService.GetReviewsAsync("crs-qa-1");
+        Assert.Single(reviews);
+        Assert.Equal(5, rev.Rating);
+
+        // 3. Offline OU Campus Pass generation
+        var pass = await enrollmentService.GetCampusPassAsync("usr-stu-qa", "crs-qa-1");
+        Assert.StartsWith("OU-PASS-CRS-QA-1-", pass.PassId);
+
+        // 4. Admin updates user role & creates announcement
+        var updatedRole = await adminOps.SetUserRoleAsync("usr-stu-qa", UserRole.TeacherAdmin, "usr-admin-1", "admin@osmania.ac.in");
+        Assert.Equal("TeacherAdmin", updatedRole.Role);
+
+        var ann = await adminOps.CreateAnnouncementAsync(new CreateAnnouncementRequest("Exam Prep Live", "Join on Zoom", "student"), "usr-admin-1", "admin@osmania.ac.in");
+        var announcements = await adminOps.GetAnnouncementsAsync("student");
+        Assert.Single(announcements);
+        Assert.Equal(ann.Id, announcements[0].Id);
+    }
 }

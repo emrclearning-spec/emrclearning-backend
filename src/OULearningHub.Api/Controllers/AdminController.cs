@@ -16,17 +16,17 @@ public sealed class AdminController : ControllerBase
     public AdminController(IAdminOperationsService ops) => _ops = ops;
 
     [HttpGet("teachers")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IReadOnlyList<UserProfileDto>>> GetTeachers(CancellationToken ct)
         => Ok(await _ops.GetTeachersAsync(ct));
 
     [HttpGet("students")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IReadOnlyList<UserProfileDto>>> GetStudents(CancellationToken ct)
         => Ok(await _ops.GetStudentsAsync(ct));
 
     [HttpPatch("teachers/{teacherId}/status")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<UserProfileDto>> SetTeacherStatus(
         string teacherId,
         [FromQuery] UserStatus status,
@@ -38,7 +38,7 @@ public sealed class AdminController : ControllerBase
     }
 
     [HttpPatch("students/{studentId}/status")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<UserProfileDto>> SetStudentStatus(
         string studentId,
         [FromQuery] UserStatus status,
@@ -86,6 +86,57 @@ public sealed class AdminController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var role = User.FindFirstValue(ClaimTypes.Role) ?? "Teacher";
         await _ops.MarkAllNotificationsReadAsync(role, userId, ct);
+        return NoContent();
+    }
+
+    [HttpPatch("users/{userId}/role")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<UserProfileDto>> SetUserRole(string userId, [FromQuery] UserRole role, CancellationToken ct)
+    {
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "admin";
+        return Ok(await _ops.SetUserRoleAsync(userId, role, adminId, adminEmail, ct));
+    }
+
+    [HttpPost("users")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<UserProfileDto>> CreateUser([FromBody] AdminCreateUserRequest request, CancellationToken ct)
+    {
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "admin";
+        return Ok(await _ops.CreateUserAsync(request, adminId, adminEmail, ct));
+    }
+
+    [HttpGet("announcements")]
+    [AllowAnonymous]
+    public async Task<ActionResult<IReadOnlyList<AnnouncementDto>>> GetAnnouncements([FromQuery] string? audience, CancellationToken ct)
+        => Ok(await _ops.GetAnnouncementsAsync(audience, ct));
+
+    [HttpPost("announcements")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<AnnouncementDto>> CreateAnnouncement([FromBody] CreateAnnouncementRequest request, CancellationToken ct)
+    {
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "admin";
+        return Ok(await _ops.CreateAnnouncementAsync(request, adminId, adminEmail, ct));
+    }
+
+    [HttpPatch("announcements/{id}/toggle")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<AnnouncementDto>> ToggleAnnouncement(string id, CancellationToken ct)
+    {
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "admin";
+        return Ok(await _ops.ToggleAnnouncementAsync(id, adminId, adminEmail, ct));
+    }
+
+    [HttpDelete("announcements/{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> DeleteAnnouncement(string id, CancellationToken ct)
+    {
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "admin";
+        await _ops.DeleteAnnouncementAsync(id, adminId, adminEmail, ct);
         return NoContent();
     }
 }

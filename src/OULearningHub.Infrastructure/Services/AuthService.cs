@@ -20,19 +20,28 @@ public sealed class AuthService : IAuthService
     private readonly IJwtTokenService _jwt;
     private readonly IAuditLogger _audit;
     private readonly JwtOptions _jwtOptions;
+    private readonly IPasswordTransportCryptoService? _transportCrypto;
+    private readonly IZohoOtpService? _zohoOtp;
+    private readonly ZohoEmailOptions _zohoOptions;
 
     public AuthService(
         OULearningHubDbContext db,
         IPasswordHasherService hasher,
         IJwtTokenService jwt,
         IAuditLogger audit,
-        IOptions<JwtOptions> jwtOptions)
+        IOptions<JwtOptions> jwtOptions,
+        IPasswordTransportCryptoService? transportCrypto = null,
+        IZohoOtpService? zohoOtp = null,
+        IOptions<ZohoEmailOptions>? zohoOptions = null)
     {
         _db = db;
         _hasher = hasher;
         _jwt = jwt;
         _audit = audit;
         _jwtOptions = jwtOptions.Value;
+        _transportCrypto = transportCrypto;
+        _zohoOtp = zohoOtp;
+        _zohoOptions = zohoOptions?.Value ?? new ZohoEmailOptions();
     }
 
     public async Task<AuthResponse> LoginAsync(
@@ -61,7 +70,8 @@ public sealed class AuthService : IAuthService
             throw new ForbiddenDomainException("Account temporarily locked due to repeated failed sign-in attempts.");
         }
 
-        if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
+        var plainPassword = _transportCrypto?.DecryptPassword(request.EncryptedPassword, request.Password) ?? request.Password ?? string.Empty;
+        if (!_hasher.VerifyPassword(plainPassword, user.PasswordHash))
         {
             user.FailedLoginAttempts++;
             if (user.FailedLoginAttempts >= MaxFailedAttempts)
@@ -83,33 +93,47 @@ public sealed class AuthService : IAuthService
         return response;
     }
 
-    public Task<AuthResponse> RegisterTeacherAsync(
+    public async Task<AuthResponse> RegisterTeacherAsync(
         RegisterTeacherRequest request,
         string? ipAddress,
         CancellationToken cancellationToken = default)
-        => RegisterWithRoleAsync(
+    {
+        var plainPassword = _transportCrypto?.DecryptPassword(request.EncryptedPassword, request.Password) ?? request.Password ?? string.Empty;
+        if (_zohoOtp is not null && (_zohoOptions.RequireOtpOnRegister || !string.IsNullOrWhiteSpace(request.OtpCode)))
+        {
+            await _zohoOtp.VerifyOtpAsync(request.Email, request.OtpCode ?? string.Empty, true, cancellationToken);
+        }
+        return await RegisterWithRoleAsync(
             request.Name,
             request.Email,
-            request.Password,
+            plainPassword,
             request.School,
             request.Subject?.Trim() ?? string.Empty,
             UserRole.Teacher,
             ipAddress,
             cancellationToken);
+    }
 
-    public Task<AuthResponse> RegisterStudentAsync(
+    public async Task<AuthResponse> RegisterStudentAsync(
         RegisterStudentRequest request,
         string? ipAddress,
         CancellationToken cancellationToken = default)
-        => RegisterWithRoleAsync(
+    {
+        var plainPassword = _transportCrypto?.DecryptPassword(request.EncryptedPassword, request.Password) ?? request.Password ?? string.Empty;
+        if (_zohoOtp is not null && (_zohoOptions.RequireOtpOnRegister || !string.IsNullOrWhiteSpace(request.OtpCode)))
+        {
+            await _zohoOtp.VerifyOtpAsync(request.Email, request.OtpCode ?? string.Empty, true, cancellationToken);
+        }
+        return await RegisterWithRoleAsync(
             request.Name,
             request.Email,
-            request.Password,
+            plainPassword,
             request.Institution?.Trim() ?? string.Empty,
             request.ProgramOrSubject?.Trim() ?? string.Empty,
             UserRole.Student,
             ipAddress,
             cancellationToken);
+    }
 
     private async Task<AuthResponse> RegisterWithRoleAsync(
         string name,

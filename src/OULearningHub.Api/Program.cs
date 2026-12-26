@@ -87,7 +87,8 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(allowedOrigins)
                   .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                  .WithHeaders("Authorization", "Content-Type", "X-Idempotency-Key", "X-Demo-User-Id");
+                  .WithHeaders("Authorization", "Content-Type", "X-Idempotency-Key", "X-Demo-User-Id")
+                  .AllowCredentials();
         }
     });
 });
@@ -154,6 +155,13 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/", () => Results.Ok(new
+{
+    service = "EMRC Learning Hub API",
+    status = "Running",
+    health = "/health",
+    frontend = "https://emrclearning-frontend-bgg9cnfbfedfbbd8.westus3-01.azurewebsites.net"
+}));
 app.MapHealthChecks("/health");
 app.MapControllers();
 
