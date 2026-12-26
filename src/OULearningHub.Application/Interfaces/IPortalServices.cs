@@ -15,10 +15,10 @@ public sealed record CategoryDto(
 );
 
 public sealed record UpsertCategoryRequest(
-    [property: Required, MaxLength(120)] string Name,
-    [property: Required, MaxLength(500)] string Description,
-    [property: Required, MaxLength(64)] string Icon,
-    [property: Required] string ColorVariant
+    [Required, MaxLength(120)] string Name,
+    [Required, MaxLength(500)] string Description,
+    [Required, MaxLength(64)] string Icon,
+    [Required] string ColorVariant
 );
 
 public sealed record EnrollmentDto(
