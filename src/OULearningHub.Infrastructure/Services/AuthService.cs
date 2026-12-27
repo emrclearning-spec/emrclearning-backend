@@ -71,7 +71,17 @@ public sealed class AuthService : IAuthService
         }
 
         var plainPassword = _transportCrypto?.DecryptPassword(request.EncryptedPassword, request.Password) ?? request.Password ?? string.Empty;
-        if (!_hasher.VerifyPassword(plainPassword, user.PasswordHash))
+        bool passwordValid;
+        try
+        {
+            passwordValid = _hasher.VerifyPassword(plainPassword, user.PasswordHash);
+        }
+        catch (FormatException)
+        {
+            passwordValid = false;
+        }
+
+        if (!passwordValid)
         {
             user.FailedLoginAttempts++;
             if (user.FailedLoginAttempts >= MaxFailedAttempts)

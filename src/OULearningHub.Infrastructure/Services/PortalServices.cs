@@ -510,14 +510,58 @@ public sealed class AdminOperationsService : IAdminOperationsService
         return list.Select(AuthService.MapUser).ToList();
     }
 
-    public async Task<IReadOnlyList<UserProfileDto>> GetStudentsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StudentDirectoryDto>> GetStudentsAsync(CancellationToken cancellationToken = default)
     {
-        var list = await _db.Users
+        var students = await _db.Users
             .AsNoTracking()
             .Where(u => u.Role == UserRole.Student)
             .OrderBy(u => u.Name)
             .ToListAsync(cancellationToken);
-        return list.Select(AuthService.MapUser).ToList();
+
+        var studentIds = students.Select(s => s.Id).ToList();
+        var enrollments = await _db.Enrollments
+            .AsNoTracking()
+            .Include(e => e.Course)
+            .Where(e => studentIds.Contains(e.TeacherId))
+            .OrderByDescending(e => e.EnrolledAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var byStudent = enrollments
+            .GroupBy(e => e.TeacherId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        return students.Select(s =>
+        {
+            var profile = AuthService.MapUser(s);
+            var list = byStudent.TryGetValue(s.Id, out var items) ? items : [];
+            var courses = list.Select(e => new StudentEnrolledCourseDto(
+                e.CourseId,
+                e.Course?.Title ?? e.CourseId,
+                e.AccessFormat.ToString().ToLowerInvariant(),
+                e.ProgressPercent,
+                e.EnrolledAtUtc,
+                e.CompletedAtUtc
+            )).ToList();
+            var avgProgress = courses.Count > 0 ? (int)Math.Round(courses.Average(c => c.ProgressPercent)) : 0;
+
+            return new StudentDirectoryDto(
+                profile.Id,
+                profile.Name,
+                profile.Email,
+                profile.Role,
+                profile.School,
+                profile.Subject,
+                profile.AvatarUrl,
+                profile.Initials,
+                profile.Bio,
+                profile.Status,
+                profile.PdHoursTarget,
+                profile.JoinedAtUtc,
+                courses.Count,
+                avgProgress,
+                courses
+            );
+        }).ToList();
     }
 
     public async Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default)

@@ -185,7 +185,7 @@ public sealed record AdminCreateUserResultDto(
 public interface IAdminOperationsService
 {
     Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<UserProfileDto>> GetStudentsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<StudentDirectoryDto>> GetStudentsAsync(CancellationToken cancellationToken = default);
     Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default);
     Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, bool callerIsSuperAdmin = false, CancellationToken cancellationToken = default);
     Task<AdminCreateUserResultDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, bool callerIsSuperAdmin = false, CancellationToken cancellationToken = default);

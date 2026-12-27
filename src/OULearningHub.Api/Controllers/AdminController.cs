@@ -22,7 +22,7 @@ public sealed class AdminController : ControllerBase
 
     [HttpGet("students")]
     [Authorize(Roles = "Admin,SuperAdmin")]
-    public async Task<ActionResult<IReadOnlyList<UserProfileDto>>> GetStudents(CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<StudentDirectoryDto>>> GetStudents(CancellationToken ct)
         => Ok(await _ops.GetStudentsAsync(ct));
 
     [HttpPatch("teachers/{teacherId}/status")]

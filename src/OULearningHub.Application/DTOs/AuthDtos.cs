@@ -70,6 +70,33 @@ public sealed record UserProfileDto(
     DateTime JoinedAtUtc
 );
 
+public sealed record StudentEnrolledCourseDto(
+    string CourseId,
+    string CourseTitle,
+    string Format,
+    int ProgressPercent,
+    DateTime EnrolledAtUtc,
+    DateTime? CompletedAtUtc
+);
+
+public sealed record StudentDirectoryDto(
+    string Id,
+    string Name,
+    string Email,
+    string Role,
+    string School,
+    string Subject,
+    string? AvatarUrl,
+    string Initials,
+    string Bio,
+    string Status,
+    decimal PdHoursTarget,
+    DateTime JoinedAtUtc,
+    int EnrollmentCount,
+    int AvgProgressPercent,
+    IReadOnlyList<StudentEnrolledCourseDto> Enrollments
+);
+
 public sealed record UpdateProfileRequest(
     [property: Required, MinLength(2), MaxLength(160)] string Name,
     [property: Required, MaxLength(240)] string School,
