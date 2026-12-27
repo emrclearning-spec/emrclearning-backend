@@ -52,13 +52,3 @@ BEGIN
     WHERE Email = N'emrclearning@gmail.com';
 END
 GO
-
--- 3. Seed sample announcements if empty
-IF NOT EXISTS (SELECT 1 FROM dbo.Announcements)
-BEGIN
-    INSERT INTO dbo.Announcements (Id, Title, Message, Audience, IsActive, CreatedAtUtc)
-    VALUES
-        (N'ann-seed-1', N'EMRC Summer Faculty Workshop Open', N'Registrations are open for the Viksit Bharat 2047 Digital Pedagogy workshop at Osmania University.', N'teacher', 1, SYSUTCDATETIME()),
-        (N'ann-seed-2', N'Sanskrit Sem I & II Live Doubt Session', N'Join Dr. S. Padmavathi this Friday at 4:00 PM IST for model question paper revision.', N'student', 1, SYSUTCDATETIME());
-END
-GO

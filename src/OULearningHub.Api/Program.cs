@@ -148,7 +148,7 @@ using (var scope = app.Services.CreateScope())
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasherService>();
     if (db is not null && await db.Database.CanConnectAsync())
     {
-        await DatabaseSeeder.SeedAsync(db, hasher);
+        await OULearningHub.Infrastructure.Seed.DatabaseSeeder.SeedAsync(db, hasher);
     }
 }
 
