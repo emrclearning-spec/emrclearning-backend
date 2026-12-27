@@ -28,6 +28,13 @@ public interface IZohoOtpService
         string otpCode,
         bool markConsumed,
         CancellationToken cancellationToken = default);
+
+    Task<bool> SendCredentialsEmailAsync(
+        string email,
+        string name,
+        string role,
+        string temporaryPassword,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IJwtTokenService

@@ -170,7 +170,16 @@ public sealed record AdminCreateUserRequest(
     [Required, EmailAddress, MaxLength(256)] string Email,
     [Required] UserRole Role,
     [MaxLength(240)] string? School = null,
-    [MaxLength(160)] string? Subject = null
+    [MaxLength(160)] string? Subject = null,
+    [MaxLength(128)] string? Password = null,
+    bool GeneratePassword = true,
+    bool SendCredentialsEmail = true
+);
+
+public sealed record AdminCreateUserResultDto(
+    UserProfileDto User,
+    string? GeneratedPassword,
+    bool EmailSent
 );
 
 public interface IAdminOperationsService
@@ -178,8 +187,8 @@ public interface IAdminOperationsService
     Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<UserProfileDto>> GetStudentsAsync(CancellationToken cancellationToken = default);
     Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default);
-    Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, CancellationToken cancellationToken = default);
-    Task<UserProfileDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
+    Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, bool callerIsSuperAdmin = false, CancellationToken cancellationToken = default);
+    Task<AdminCreateUserResultDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, bool callerIsSuperAdmin = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AnnouncementDto>> GetAnnouncementsAsync(string? audience = null, CancellationToken cancellationToken = default);
     Task<AnnouncementDto> CreateAnnouncementAsync(CreateAnnouncementRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default);
     Task<AnnouncementDto> ToggleAnnouncementAsync(string id, string adminId, string adminEmail, CancellationToken cancellationToken = default);

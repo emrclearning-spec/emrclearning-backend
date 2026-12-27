@@ -485,18 +485,26 @@ public sealed class AdminOperationsService : IAdminOperationsService
 {
     private readonly OULearningHubDbContext _db;
     private readonly IAuditLogger _audit;
+    private readonly IZohoOtpService? _emailService;
+    private readonly IPasswordHasherService _passwordHasher;
 
-    public AdminOperationsService(OULearningHubDbContext db, IAuditLogger audit)
+    public AdminOperationsService(
+        OULearningHubDbContext db,
+        IAuditLogger audit,
+        IZohoOtpService? emailService = null,
+        IPasswordHasherService? passwordHasher = null)
     {
         _db = db;
         _audit = audit;
+        _emailService = emailService;
+        _passwordHasher = passwordHasher ?? new Security.Pbkdf2PasswordHasherService();
     }
 
     public async Task<IReadOnlyList<UserProfileDto>> GetTeachersAsync(CancellationToken cancellationToken = default)
     {
         var list = await _db.Users
             .AsNoTracking()
-            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.TeacherAdmin || u.Role == UserRole.Admin)
+            .Where(u => u.Role == UserRole.Teacher || u.Role == UserRole.TeacherAdmin || u.Role == UserRole.Admin || u.Role == UserRole.SuperAdmin)
             .OrderBy(u => u.Name)
             .ToListAsync(cancellationToken);
         return list.Select(AuthService.MapUser).ToList();
@@ -515,9 +523,13 @@ public sealed class AdminOperationsService : IAdminOperationsService
     public async Task<UserProfileDto> SetTeacherStatusAsync(string teacherId, UserStatus status, string adminId, string adminEmail, CancellationToken cancellationToken = default)
     {
         var user = await _db.Users.FirstOrDefaultAsync(
-                u => u.Id == teacherId && (u.Role == UserRole.Teacher || u.Role == UserRole.TeacherAdmin || u.Role == UserRole.Student),
+                u => u.Id == teacherId,
                 cancellationToken)
             ?? throw new NotFoundException($"Learner '{teacherId}' not found.");
+        if (user.Role == UserRole.SuperAdmin)
+        {
+            throw new ForbiddenDomainException("SuperAdmin account cannot be suspended or blocked.");
+        }
         user.Status = status;
         user.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -532,9 +544,13 @@ public sealed class AdminOperationsService : IAdminOperationsService
         return AuthService.MapUser(user);
     }
 
-    public async Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    public async Task<UserProfileDto> SetUserRoleAsync(string userId, UserRole role, string adminId, string adminEmail, bool callerIsSuperAdmin = false, CancellationToken cancellationToken = default)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken) ?? throw new NotFoundException("User not found.");
+        if ((user.Role == UserRole.SuperAdmin || role == UserRole.SuperAdmin) && !callerIsSuperAdmin)
+        {
+            throw new ForbiddenDomainException("Only SuperAdmin can assign or modify SuperAdmin privileges.");
+        }
         user.Role = role;
         user.UpdatedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
@@ -550,8 +566,12 @@ public sealed class AdminOperationsService : IAdminOperationsService
         return list.Select(a => new AnnouncementDto(a.Id, a.Title, a.Message, a.Audience, a.IsActive, a.CreatedAtUtc)).ToList();
     }
 
-    public async Task<UserProfileDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default)
+    public async Task<AdminCreateUserResultDto> CreateUserAsync(AdminCreateUserRequest request, string adminId, string adminEmail, bool callerIsSuperAdmin = false, CancellationToken cancellationToken = default)
     {
+        if (request.Role == UserRole.SuperAdmin && !callerIsSuperAdmin)
+        {
+            throw new ForbiddenDomainException("Only SuperAdmin can create another SuperAdmin account.");
+        }
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         if (await _db.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken))
         {
@@ -562,12 +582,16 @@ public sealed class AdminOperationsService : IAdminOperationsService
         var initials = string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
         if (string.IsNullOrEmpty(initials)) initials = "US";
 
+        var plainPassword = (!request.GeneratePassword && !string.IsNullOrWhiteSpace(request.Password))
+            ? request.Password.Trim()
+            : GenerateSecurePassword();
+
         var user = new User
         {
             Id = $"usr-{Guid.NewGuid():N}"[..16],
             Name = request.Name.Trim(),
             Email = normalizedEmail,
-            PasswordHash = new Security.Pbkdf2PasswordHasherService().HashPassword("password123"),
+            PasswordHash = _passwordHasher.HashPassword(plainPassword),
             Role = request.Role,
             School = string.IsNullOrWhiteSpace(request.School) ? "Osmania University, Hyderabad" : request.School.Trim(),
             Subject = string.IsNullOrWhiteSpace(request.Subject) ? request.Role.ToString() : request.Subject.Trim(),
@@ -580,7 +604,44 @@ public sealed class AdminOperationsService : IAdminOperationsService
         _db.Users.Add(user);
         await _db.SaveChangesAsync(cancellationToken);
         await _audit.LogAsync("user.create", "User", user.Id, adminId, adminEmail, "Admin", user.Role.ToString(), null, cancellationToken);
-        return AuthService.MapUser(user);
+
+        var emailSent = false;
+        if (request.SendCredentialsEmail && _emailService is not null)
+        {
+            emailSent = await _emailService.SendCredentialsEmailAsync(
+                user.Email,
+                user.Name,
+                user.Role.ToString(),
+                plainPassword,
+                cancellationToken);
+        }
+
+        return new AdminCreateUserResultDto(AuthService.MapUser(user), plainPassword, emailSent);
+    }
+
+    private static string GenerateSecurePassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghijkmnopqrstuvwxyz";
+        const string digits = "23456789";
+        const string symbols = "@#$%&*";
+        var all = upper + lower + digits + symbols;
+        var chars = new char[12];
+        chars[0] = upper[System.Security.Cryptography.RandomNumberGenerator.GetInt32(upper.Length)];
+        chars[1] = lower[System.Security.Cryptography.RandomNumberGenerator.GetInt32(lower.Length)];
+        chars[2] = digits[System.Security.Cryptography.RandomNumberGenerator.GetInt32(digits.Length)];
+        chars[3] = symbols[System.Security.Cryptography.RandomNumberGenerator.GetInt32(symbols.Length)];
+        for (var i = 4; i < chars.Length; i++)
+        {
+            chars[i] = all[System.Security.Cryptography.RandomNumberGenerator.GetInt32(all.Length)];
+        }
+        // Fisher-Yates shuffle
+        for (var i = chars.Length - 1; i > 0; i--)
+        {
+            var j = System.Security.Cryptography.RandomNumberGenerator.GetInt32(i + 1);
+            (chars[i], chars[j]) = (chars[j], chars[i]);
+        }
+        return new string(chars);
     }
 
     public async Task<AnnouncementDto> CreateAnnouncementAsync(CreateAnnouncementRequest request, string adminId, string adminEmail, CancellationToken cancellationToken = default)

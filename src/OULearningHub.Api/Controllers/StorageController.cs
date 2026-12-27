@@ -25,7 +25,7 @@ public sealed class StorageController : ControllerBase
     }
 
     [HttpPost("upload/{containerKey}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     [RequestSizeLimit(524_288_000)]
     public async Task<ActionResult<BlobUploadResultDto>> UploadBlob(
         string containerKey,

@@ -20,7 +20,7 @@ public sealed class LiveSessionsController : ControllerBase
         => Ok(await _sessions.GetAllAsync(ct));
 
     [HttpPost]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<LiveSessionDto>> Create([FromBody] CreateLiveSessionRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -29,7 +29,7 @@ public sealed class LiveSessionsController : ControllerBase
     }
 
     [HttpPatch("{id}/status")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<LiveSessionDto>> UpdateStatus(string id, [FromBody] UpdateLiveSessionStatusRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -46,7 +46,7 @@ public sealed class LiveSessionsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;

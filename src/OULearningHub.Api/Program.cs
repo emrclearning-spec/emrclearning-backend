@@ -87,7 +87,7 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(allowedOrigins)
                   .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                  .WithHeaders("Authorization", "Content-Type", "X-Idempotency-Key", "X-Demo-User-Id")
+                  .WithHeaders("Authorization", "Content-Type", "X-Idempotency-Key")
                   .AllowCredentials();
         }
     });
@@ -139,14 +139,16 @@ else
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
 
-    // Optional Dev-only seeding when connected to a local/dev SQL database
-    using var scope = app.Services.CreateScope();
+// Idempotent startup seeding (ensures SuperAdmin emrclearning@gmail.com and initial catalog data exist)
+using (var scope = app.Services.CreateScope())
+{
     var db = scope.ServiceProvider.GetService<OULearningHubDbContext>();
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasherService>();
     if (db is not null && await db.Database.CanConnectAsync())
     {
-        await DevelopmentUserSeeder.SeedAsync(db, hasher);
+        await DatabaseSeeder.SeedAsync(db, hasher);
     }
 }
 

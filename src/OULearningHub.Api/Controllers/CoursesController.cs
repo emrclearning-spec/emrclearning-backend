@@ -24,7 +24,7 @@ public sealed class CoursesController : ControllerBase
         [FromQuery] bool includeAll = false,
         CancellationToken ct = default)
     {
-        var isAdmin = User.IsInRole("Admin");
+        var isAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
         var publishedOnly = !(includeAll && isAdmin);
         return Ok(await _courses.GetAllAsync(publishedOnly, categoryId, q, audience, ct));
     }
@@ -33,12 +33,12 @@ public sealed class CoursesController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<CourseDto>> GetById(string id, CancellationToken ct)
     {
-        var isAdmin = User.IsInRole("Admin");
+        var isAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
         return Ok(await _courses.GetByIdAsync(id, isAdmin, ct));
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<CourseDto>> Create([FromBody] UpsertCourseRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -48,7 +48,7 @@ public sealed class CoursesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<CourseDto>> Update(string id, [FromBody] UpsertCourseRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -57,7 +57,7 @@ public sealed class CoursesController : ControllerBase
     }
 
     [HttpPatch("{id}/status")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<CourseDto>> UpdateStatus(string id, [FromBody] UpdateCourseStatusRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -66,7 +66,7 @@ public sealed class CoursesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;

@@ -61,13 +61,23 @@ public sealed class ZohoOtpService : IZohoOtpService
 
         if (!string.IsNullOrWhiteSpace(_options.SendMailToken))
         {
-            await SendViaZohoApiAsync(normalizedEmail, name ?? "Learner", rawOtp, cancellationToken);
+            await SendViaZohoApiAsync(
+                normalizedEmail,
+                name ?? "Learner",
+                "EMRC Learning Hub — Email Verification OTP",
+                $"<div style='font-family:Inter,sans-serif;padding:24px'><h2>EMRC Learning Hub Verification</h2><p>Hello {WebUtility.HtmlEncode(name ?? "Learner")},</p><p>Your one-time email verification code is:</p><p style='font-size:28px;font-weight:700;letter-spacing:4px;color:#0F4C81'>{rawOtp}</p><p>This code expires in {_options.OtpExpirationMinutes} minutes. Never share it with anyone.</p></div>",
+                cancellationToken);
             return (expiresAt, null);
         }
 
         if (!string.IsNullOrWhiteSpace(_options.SmtpHost) && !string.IsNullOrWhiteSpace(_options.SmtpUser))
         {
-            await SendViaSmtpAsync(normalizedEmail, name ?? "Learner", rawOtp, cancellationToken);
+            await SendViaSmtpAsync(
+                normalizedEmail,
+                name ?? "Learner",
+                "EMRC Learning Hub — Email Verification OTP",
+                $"<div style='font-family:Inter,sans-serif;padding:24px'><h2>EMRC Learning Hub Verification</h2><p>Hello {WebUtility.HtmlEncode(name ?? "Learner")},</p><p>Your verification code is <strong style='font-size:24px;color:#0F4C81'>{rawOtp}</strong>.</p><p>Valid for {_options.OtpExpirationMinutes} minutes.</p></div>",
+                cancellationToken);
             return (expiresAt, null);
         }
 
@@ -124,7 +134,52 @@ public sealed class ZohoOtpService : IZohoOtpService
         return true;
     }
 
-    private async Task SendViaZohoApiAsync(string toEmail, string toName, string otp, CancellationToken ct)
+    public async Task<bool> SendCredentialsEmailAsync(
+        string email,
+        string name,
+        string role,
+        string temporaryPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var subject = "EMRC Learning Hub — Your Account Credentials";
+        var htmlBody =
+            $"<div style='font-family:Inter,sans-serif;padding:24px;max-width:560px'>" +
+            $"<h2 style='color:#0F4C81'>Welcome to EMRC Learning Hub</h2>" +
+            $"<p>Hello {WebUtility.HtmlEncode(name)},</p>" +
+            $"<p>An administrator has created your <strong>{WebUtility.HtmlEncode(role)}</strong> account.</p>" +
+            $"<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:16px 0'>" +
+            $"<p style='margin:4px 0'><strong>Email:</strong> {WebUtility.HtmlEncode(normalizedEmail)}</p>" +
+            $"<p style='margin:4px 0'><strong>Temporary Password:</strong> <code style='font-size:15px;font-weight:700;color:#0F4C81'>{WebUtility.HtmlEncode(temporaryPassword)}</code></p>" +
+            $"</div>" +
+            $"<p>Please sign in and update your password from your profile settings.</p>" +
+            $"</div>";
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_options.SendMailToken))
+            {
+                await SendViaZohoApiAsync(normalizedEmail, name, subject, htmlBody, cancellationToken);
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_options.SmtpHost) && !string.IsNullOrWhiteSpace(_options.SmtpUser))
+            {
+                await SendViaSmtpAsync(normalizedEmail, name, subject, htmlBody, cancellationToken);
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to deliver credentials email to {Email}; returning generated password to admin UI.", normalizedEmail);
+            return false;
+        }
+
+        _logger.LogInformation("No email provider configured; skipping credentials email delivery for {Email}.", normalizedEmail);
+        return false;
+    }
+
+    private async Task SendViaZohoApiAsync(string toEmail, string toName, string subject, string htmlBody, CancellationToken ct)
     {
         var payload = new
         {
@@ -133,8 +188,8 @@ public sealed class ZohoOtpService : IZohoOtpService
             {
                 new { email_address = new { address = toEmail, name = toName } }
             },
-            subject = "EMRC Learning Hub — Email Verification OTP",
-            htmlbody = $"<div style='font-family:Inter,sans-serif;padding:24px'><h2>EMRC Learning Hub Verification</h2><p>Hello {System.Net.WebUtility.HtmlEncode(toName)},</p><p>Your one-time email verification code is:</p><p style='font-size:28px;font-weight:700;letter-spacing:4px;color:#0F4C81'>{otp}</p><p>This code expires in {_options.OtpExpirationMinutes} minutes. Never share it with anyone.</p></div>"
+            subject,
+            htmlbody = htmlBody
         };
 
         using var req = new HttpRequestMessage(HttpMethod.Post, _options.ApiUrl);
@@ -147,11 +202,11 @@ public sealed class ZohoOtpService : IZohoOtpService
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
             _logger.LogError("Zoho Mail API returned {Status}: {Body}", resp.StatusCode, body);
-            throw new DomainException("Unable to send verification email via Zoho.", "email_delivery_failed", 502);
+            throw new DomainException("Unable to send email via Zoho.", "email_delivery_failed", 502);
         }
     }
 
-    private async Task SendViaSmtpAsync(string toEmail, string toName, string otp, CancellationToken ct)
+    private async Task SendViaSmtpAsync(string toEmail, string toName, string subject, string htmlBody, CancellationToken ct)
     {
         using var client = new SmtpClient(_options.SmtpHost, _options.SmtpPort)
         {
@@ -161,9 +216,9 @@ public sealed class ZohoOtpService : IZohoOtpService
         using var mail = new MailMessage
         {
             From = new MailAddress(_options.FromAddress, _options.FromName),
-            Subject = "EMRC Learning Hub — Email Verification OTP",
+            Subject = subject,
             IsBodyHtml = true,
-            Body = $"<div style='font-family:Inter,sans-serif;padding:24px'><h2>EMRC Learning Hub Verification</h2><p>Hello {WebUtility.HtmlEncode(toName)},</p><p>Your verification code is <strong style='font-size:24px;color:#0F4C81'>{otp}</strong>.</p><p>Valid for {_options.OtpExpirationMinutes} minutes.</p></div>",
+            Body = htmlBody,
         };
         mail.To.Add(new MailAddress(toEmail, toName));
         await client.SendMailAsync(mail, ct);

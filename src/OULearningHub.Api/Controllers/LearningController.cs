@@ -93,12 +93,12 @@ public sealed class LearningController : ControllerBase
     }
 
     [HttpGet("questions")]
-    [Authorize(Roles = "Admin,TeacherAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin,TeacherAdmin")]
     public async Task<ActionResult<IReadOnlyList<CourseQuestionDto>>> GetAllQuestions(CancellationToken ct)
         => Ok(await _enrollments.GetAllQuestionsAsync(ct));
 
     [HttpPatch("questions/{questionId}/answer")]
-    [Authorize(Roles = "Admin,TeacherAdmin")]
+    [Authorize(Roles = "Admin,SuperAdmin,TeacherAdmin")]
     public async Task<ActionResult<CourseQuestionDto>> AnswerQuestion(string questionId, [FromBody] AnswerQuestionBody body, CancellationToken ct)
     {
         var answeredBy = User.FindFirstValue(ClaimTypes.Name) ?? "Teacher Admin";

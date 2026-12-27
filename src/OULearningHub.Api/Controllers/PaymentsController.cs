@@ -64,14 +64,14 @@ public sealed class PaymentsController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<IReadOnlyList<PurchaseDto>>> GetAllPurchases(CancellationToken ct)
     {
         return Ok(await _payments.GetPurchasesAsync(null, ct));
     }
 
     [HttpPatch("{purchaseId}/status")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<PurchaseDto>> UpdateStatus(
         string purchaseId,
         [FromQuery] PurchaseStatus status,

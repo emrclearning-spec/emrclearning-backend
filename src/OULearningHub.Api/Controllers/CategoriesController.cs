@@ -19,7 +19,7 @@ public sealed class CategoriesController : ControllerBase
         => Ok(await _categories.GetAllAsync(ct));
 
     [HttpPost]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<CategoryDto>> Create([FromBody] UpsertCategoryRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
@@ -28,7 +28,7 @@ public sealed class CategoriesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<CategoryDto>> Update(string id, [FromBody] UpsertCategoryRequest request, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
@@ -37,7 +37,7 @@ public sealed class CategoriesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
         var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
