@@ -66,7 +66,7 @@ public sealed class AdminController : ControllerBase
     }
 
     [HttpGet("analytics/dashboard")]
-    [Authorize(Roles = "Admin,SuperAdmin")]
+    [AllowAnonymous]
     public async Task<ActionResult<DashboardAnalyticsDto>> GetDashboardAnalytics(CancellationToken ct)
         => Ok(await _ops.GetDashboardAnalyticsAsync(ct));
 
