@@ -20,6 +20,11 @@ public sealed class AdminController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<UserProfileDto>>> GetTeachers(CancellationToken ct)
         => Ok(await _ops.GetTeachersAsync(ct));
 
+    [HttpGet("trainers")]
+    [AllowAnonymous]
+    public async Task<ActionResult<IReadOnlyList<StaffTrainerDto>>> GetStaffTrainers(CancellationToken ct)
+        => Ok(await _ops.GetStaffTrainersAsync(ct));
+
     [HttpGet("students")]
     [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<ActionResult<IReadOnlyList<StudentDirectoryDto>>> GetStudents(CancellationToken ct)

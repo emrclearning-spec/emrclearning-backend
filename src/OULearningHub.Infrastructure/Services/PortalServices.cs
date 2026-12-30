@@ -510,6 +510,16 @@ public sealed class AdminOperationsService : IAdminOperationsService
         return list.Select(AuthService.MapUser).ToList();
     }
 
+    public async Task<IReadOnlyList<StaffTrainerDto>> GetStaffTrainersAsync(CancellationToken cancellationToken = default)
+    {
+        return await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role != UserRole.Teacher && u.Role != UserRole.Student)
+            .OrderBy(u => u.Name)
+            .Select(u => new StaffTrainerDto(u.Name, u.Subject))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<StudentDirectoryDto>> GetStudentsAsync(CancellationToken cancellationToken = default)
     {
         var students = await _db.Users

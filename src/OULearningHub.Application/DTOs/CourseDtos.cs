@@ -90,12 +90,12 @@ public sealed record CourseDto(
 );
 
 public sealed record UpsertCourseRequest(
-    [property: Required, MinLength(3), MaxLength(240)] string Title,
-    [property: Required, MaxLength(360)] string Subtitle,
-    [property: Required, MinLength(15)] string Description,
-    [property: Required] string CategoryId,
+    [Required, MinLength(3), MaxLength(240)] string Title,
+    [Required, MaxLength(360)] string Subtitle,
+    [Required, MinLength(15)] string Description,
+    [Required] string CategoryId,
     string Subcategory,
-    [property: Required] string TrainerName,
+    [Required] string TrainerName,
     string TrainerTitle,
     string TrainerBio,
     string ThumbnailUrl,
@@ -118,4 +118,4 @@ public sealed record UpsertCourseRequest(
     IReadOnlyList<CourseMaterialDto> Materials
 );
 
-public sealed record UpdateCourseStatusRequest([property: Required] CourseStatus Status);
+public sealed record UpdateCourseStatusRequest([Required] CourseStatus Status);

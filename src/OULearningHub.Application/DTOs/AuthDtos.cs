@@ -70,6 +70,11 @@ public sealed record UserProfileDto(
     DateTime JoinedAtUtc
 );
 
+public sealed record StaffTrainerDto(
+    string Name,
+    string Subject
+);
+
 public sealed record StudentEnrolledCourseDto(
     string CourseId,
     string CourseTitle,
