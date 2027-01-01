@@ -179,11 +179,13 @@ public sealed class WorkflowTests
             new AzureBlobStorageService(Options.Create(new AzureBlobOptions())),
             Options.Create(new AzureBlobOptions()));
 
+        var quizLesson = createdCourse.Modules[0].Lessons[0];
+        var quizQuestion = quizLesson.QuizQuestions![0];
         var quizResult = await enrollmentService.SubmitQuizAttemptAsync(
             "usr-teacher-1",
             createdCourse.Id,
-            "les-quiz-1",
-            new SubmitQuizAttemptRequest(new Dictionary<string, int> { ["qq-1"] = 0 }));
+            quizLesson.Id,
+            new SubmitQuizAttemptRequest(new Dictionary<string, int> { [quizQuestion.Id] = 0 }));
 
         Assert.True(quizResult.Passed);
         Assert.Equal(100, quizResult.ScorePercent);

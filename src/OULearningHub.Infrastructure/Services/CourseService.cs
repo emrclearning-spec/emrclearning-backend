@@ -13,9 +13,9 @@ public sealed class CourseService : ICourseService
 {
     private readonly OULearningHubDbContext _db;
     private readonly IAuditLogger _audit;
-    private readonly IAzureBlobStorageService _blobStorage;
+    private readonly IAzureBlobStorageService? _blobStorage;
 
-    public CourseService(OULearningHubDbContext db, IAuditLogger audit, IAzureBlobStorageService blobStorage)
+    public CourseService(OULearningHubDbContext db, IAuditLogger audit, IAzureBlobStorageService? blobStorage = null)
     {
         _db = db;
         _audit = audit;
@@ -444,6 +444,8 @@ public sealed class CourseService : ICourseService
             return blobPath;
         }
 
+        if (_blobStorage is null) return blobPath;
+
         try
         {
             return _blobStorage.GenerateReadSasUrl(containerKey, blobPath, TimeSpan.FromMinutes(60));
@@ -461,7 +463,7 @@ public sealed class CourseService : ICourseService
         string defaultContentType,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(value) || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        if (_blobStorage is null || string.IsNullOrWhiteSpace(value) || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             return value;
 
         var commaIdx = value.IndexOf(',');
@@ -482,7 +484,7 @@ public sealed class CourseService : ICourseService
         string containerKey,
         CancellationToken cancellationToken)
     {
-        if (items is null || items.Count == 0) return;
+        if (_blobStorage is null || items is null || items.Count == 0) return;
 
         foreach (var item in items)
         {
