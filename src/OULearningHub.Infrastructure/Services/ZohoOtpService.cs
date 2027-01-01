@@ -70,7 +70,9 @@ public sealed class ZohoOtpService : IZohoOtpService
             return (expiresAt, null);
         }
 
-        if (!string.IsNullOrWhiteSpace(_options.SmtpHost) && !string.IsNullOrWhiteSpace(_options.SmtpUser))
+        if (!string.IsNullOrWhiteSpace(_options.SmtpHost)
+            && !string.IsNullOrWhiteSpace(_options.SmtpUser)
+            && !string.IsNullOrWhiteSpace(_options.SmtpPass))
         {
             await SendViaSmtpAsync(
                 normalizedEmail,
@@ -163,7 +165,9 @@ public sealed class ZohoOtpService : IZohoOtpService
                 return true;
             }
 
-            if (!string.IsNullOrWhiteSpace(_options.SmtpHost) && !string.IsNullOrWhiteSpace(_options.SmtpUser))
+            if (!string.IsNullOrWhiteSpace(_options.SmtpHost)
+                && !string.IsNullOrWhiteSpace(_options.SmtpUser)
+                && !string.IsNullOrWhiteSpace(_options.SmtpPass))
             {
                 await SendViaSmtpAsync(normalizedEmail, name, subject, htmlBody, cancellationToken);
                 return true;
@@ -208,20 +212,37 @@ public sealed class ZohoOtpService : IZohoOtpService
 
     private async Task SendViaSmtpAsync(string toEmail, string toName, string subject, string htmlBody, CancellationToken ct)
     {
+        var fromAddress = string.IsNullOrWhiteSpace(_options.FromAddress)
+            || _options.SmtpHost.Contains("gmail.com", StringComparison.OrdinalIgnoreCase)
+            ? _options.SmtpUser
+            : _options.FromAddress;
+
         using var client = new SmtpClient(_options.SmtpHost, _options.SmtpPort)
         {
             EnableSsl = true,
+            DeliveryMethod = SmtpDeliveryMethod.Network,
+            UseDefaultCredentials = false,
             Credentials = new NetworkCredential(_options.SmtpUser, _options.SmtpPass),
+            Timeout = 15000,
         };
         using var mail = new MailMessage
         {
-            From = new MailAddress(_options.FromAddress, _options.FromName),
+            From = new MailAddress(fromAddress, _options.FromName),
             Subject = subject,
             IsBodyHtml = true,
             Body = htmlBody,
         };
         mail.To.Add(new MailAddress(toEmail, toName));
-        await client.SendMailAsync(mail, ct);
+
+        try
+        {
+            await client.SendMailAsync(mail, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "SMTP email delivery failed via {Host}:{Port} for {ToEmail}.", _options.SmtpHost, _options.SmtpPort, toEmail);
+            throw new DomainException("Unable to send email via SMTP. Please verify SMTP settings.", "email_delivery_failed", 502);
+        }
     }
 
     private static string HashOtp(string email, string otp)
