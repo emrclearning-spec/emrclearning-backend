@@ -55,6 +55,9 @@ jobs:
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_A79EF6EA853B43E1B7BE08D2429103C4 }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_BE4C79032064443CA1B9F9C8C381F9EC }}
 
+      - name: Set Azure Startup Command
+        run: az webapp config set --name emrclearning-backend --resource-group emrclearning-backend --startup-file "dotnet OULearningHub.Api.dll"
+
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
