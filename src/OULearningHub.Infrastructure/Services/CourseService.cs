@@ -439,7 +439,8 @@ public sealed class CourseService : ICourseService
         if (string.IsNullOrWhiteSpace(blobPath)
             || blobPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
             || blobPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            || blobPath.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            || blobPath.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+            || blobPath.StartsWith("blob:", StringComparison.OrdinalIgnoreCase))
         {
             return blobPath;
         }
