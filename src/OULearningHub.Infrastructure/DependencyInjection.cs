@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OULearningHub.Application.Common;
+using OULearningHub.Application.DTOs;
 using OULearningHub.Application.Interfaces;
 using OULearningHub.Domain.Entities;
 using OULearningHub.Domain.Enums;
@@ -59,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<IEnrollmentService, EnrollmentService>();
         services.AddScoped<ILiveSessionService, LiveSessionService>();
         services.AddScoped<IAdminOperationsService, AdminOperationsService>();
+        services.AddScoped<ICouponService, CouponService>();
 
         return services;
     }

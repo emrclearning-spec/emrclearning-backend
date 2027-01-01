@@ -34,6 +34,7 @@ public sealed class OULearningHubDbContext : DbContext
     public DbSet<CourseReview> CourseReviews => Set<CourseReview>();
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<EmailOtpVerification> EmailOtpVerifications => Set<EmailOtpVerification>();
+    public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<NotificationItem> Notifications => Set<NotificationItem>();
     public DbSet<PricingSettings> PricingSettings => Set<PricingSettings>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -263,6 +264,19 @@ public sealed class OULearningHubDbContext : DbContext
             e.Property(x => x.Email).HasMaxLength(256).IsRequired();
             e.Property(x => x.OtpHash).HasMaxLength(64).IsFixedLength().IsRequired();
             e.HasIndex(x => x.Email);
+        });
+
+        modelBuilder.Entity<Coupon>(e =>
+        {
+            e.ToTable("Coupons", "dbo");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasMaxLength(64);
+            e.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(600);
+            e.Property(x => x.Audience).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Scope).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
         });
     }
 }

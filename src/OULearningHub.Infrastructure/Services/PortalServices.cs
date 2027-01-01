@@ -115,6 +115,9 @@ public sealed class EnrollmentService : IEnrollmentService
     public async Task<EnrollmentDto> ToggleBookmarkAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default)
         => await UpdateProgressFlagAsync(teacherId, courseId, lessonId, lp => lp.IsBookmarked = !lp.IsBookmarked, recalculatePercent: false, cancellationToken);
 
+    public async Task<EnrollmentDto> SaveLessonPositionAsync(string teacherId, string courseId, string lessonId, int positionSeconds, CancellationToken cancellationToken = default)
+        => await UpdateProgressFlagAsync(teacherId, courseId, lessonId, lp => lp.LastPositionSeconds = Math.Max(0, positionSeconds), recalculatePercent: false, cancellationToken);
+
     public async Task<QuizAttemptResultDto> SubmitQuizAttemptAsync(
         string teacherId,
         string courseId,
@@ -355,7 +358,8 @@ public sealed class EnrollmentService : IEnrollmentService
         e.CompletedAtUtc,
         e.LessonProgress.Where(x => x.IsCompleted).Select(x => x.LessonId).ToList(),
         e.LessonProgress.Where(x => x.IsOfflineDownloaded).Select(x => x.LessonId).ToList(),
-        e.LessonProgress.Where(x => x.IsBookmarked).Select(x => x.LessonId).ToList()
+        e.LessonProgress.Where(x => x.IsBookmarked).Select(x => x.LessonId).ToList(),
+        e.LessonProgress.Where(x => x.LastPositionSeconds > 0).ToDictionary(x => x.LessonId, x => x.LastPositionSeconds)
     );
 }
 

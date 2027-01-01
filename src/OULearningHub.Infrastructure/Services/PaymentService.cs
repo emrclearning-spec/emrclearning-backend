@@ -16,15 +16,18 @@ public sealed class PaymentService : IPaymentService
     private readonly OULearningHubDbContext _db;
     private readonly IRazorpayGatewayService _razorpay;
     private readonly IAuditLogger _audit;
+    private readonly ICouponService? _coupons;
 
     public PaymentService(
         OULearningHubDbContext db,
         IRazorpayGatewayService razorpay,
-        IAuditLogger audit)
+        IAuditLogger audit,
+        ICouponService? coupons = null)
     {
         _db = db;
         _razorpay = razorpay;
         _audit = audit;
+        _coupons = coupons;
     }
 
     public async Task<RazorpayOrderResponse> CreateOrderAsync(
@@ -62,10 +65,36 @@ public sealed class PaymentService : IPaymentService
             .ToDictionaryAsync(c => c.Id, cancellationToken);
 
         var lineAmounts = new List<(Course Course, AccessFormat Format, long Paise)>();
-        var discountFactor = !string.IsNullOrWhiteSpace(request.CouponCode)
-            && request.CouponCode.Trim().Equals("OU2026", StringComparison.OrdinalIgnoreCase)
-            ? 0.90m
-            : 1.00m;
+        var discountFactor = 1.00m;
+        if (!string.IsNullOrWhiteSpace(request.CouponCode))
+        {
+            var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == teacherId, cancellationToken);
+            if (_coupons is not null)
+            {
+                var validation = await _coupons.ValidateForUserAsync(
+                    request.CouponCode,
+                    teacherId,
+                    user?.Role.ToString(),
+                    null,
+                    cancellationToken);
+                if (validation.Valid)
+                {
+                    discountFactor = 1.00m - (validation.DiscountPercent / 100m);
+                }
+                else if (request.CouponCode.Trim().Equals("OU2026", StringComparison.OrdinalIgnoreCase))
+                {
+                    discountFactor = 0.90m;
+                }
+                else
+                {
+                    throw new DomainException(validation.Message, "invalid_coupon", 400);
+                }
+            }
+            else if (request.CouponCode.Trim().Equals("OU2026", StringComparison.OrdinalIgnoreCase))
+            {
+                discountFactor = 0.90m;
+            }
+        }
 
         foreach (var item in request.Items)
         {

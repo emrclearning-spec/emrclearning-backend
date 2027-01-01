@@ -7,6 +7,7 @@ using OULearningHub.Application.Interfaces;
 namespace OULearningHub.Api.Controllers;
 
 public sealed record AddNoteBody(string LessonId, string TimestampLabel, string Content);
+public sealed record SaveLessonPositionBody(int PositionSeconds);
 public sealed record AskQuestionBody(string LessonId, string QuestionText);
 public sealed record AnswerQuestionBody(string AnswerText);
 
@@ -49,6 +50,18 @@ public sealed class LearningController : ControllerBase
     {
         var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         return Ok(await _enrollments.ToggleBookmarkAsync(teacherId, courseId, lessonId, ct));
+    }
+
+    [HttpPost("courses/{courseId}/lessons/{lessonId}/position")]
+    [Authorize(Roles = "Teacher,Student")]
+    public async Task<ActionResult<EnrollmentDto>> SavePosition(
+        string courseId,
+        string lessonId,
+        [FromBody] SaveLessonPositionBody body,
+        CancellationToken ct)
+    {
+        var teacherId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        return Ok(await _enrollments.SaveLessonPositionAsync(teacherId, courseId, lessonId, body.PositionSeconds, ct));
     }
 
     [HttpPost("courses/{courseId}/lessons/{lessonId}/quiz-attempt")]

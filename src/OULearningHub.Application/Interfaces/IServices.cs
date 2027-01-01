@@ -41,6 +41,16 @@ public interface IZohoOtpService
         string name,
         string role,
         CancellationToken cancellationToken = default);
+
+    Task<bool> SendCouponEmailAsync(
+        string email,
+        string name,
+        string code,
+        string title,
+        int discountPercent,
+        string audienceLabel,
+        DateTime? expiresAtUtc,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IJwtTokenService

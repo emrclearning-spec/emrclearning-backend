@@ -29,6 +29,7 @@ public sealed class EnrollmentLessonProgress
     public bool IsCompleted { get; set; }
     public bool IsOfflineDownloaded { get; set; }
     public bool IsBookmarked { get; set; }
+    public int LastPositionSeconds { get; set; }
     public int? LastQuizScorePercent { get; set; }
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
@@ -195,4 +196,21 @@ public sealed class EmailOtpVerification
     public bool IsVerified { get; set; }
     public DateTime? ConsumedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class Coupon
+{
+    public string Id { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public int DiscountPercent { get; set; }
+    public string Audience { get; set; } = "all"; // teacher | student | all
+    public string Scope { get; set; } = "global"; // global | targeted
+    public string TargetUserIdsJson { get; set; } = "[]";
+    public bool ShowOnPortal { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime? ExpiresAtUtc { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }

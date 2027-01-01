@@ -189,6 +189,37 @@ public sealed class ZohoOtpService : IZohoOtpService
         return await TrySendHtmlEmailAsync(normalizedEmail, name, subject, htmlBody, "registration confirmation email", cancellationToken);
     }
 
+    public async Task<bool> SendCouponEmailAsync(
+        string email,
+        string name,
+        string code,
+        string title,
+        int discountPercent,
+        string audienceLabel,
+        DateTime? expiresAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var expiryText = expiresAtUtc.HasValue
+            ? $"Valid until {expiresAtUtc.Value:dd MMM yyyy}"
+            : "Limited-time offer";
+        var subject = $"EMRC Learning Hub — {discountPercent}% Off ({code})";
+        var htmlBody =
+            $"<div style='font-family:Inter,sans-serif;padding:24px;max-width:560px'>" +
+            $"<h2 style='color:#0F4C81'>{WebUtility.HtmlEncode(title)}</h2>" +
+            $"<p>Hello {WebUtility.HtmlEncode(name)},</p>" +
+            $"<p>You have received an exclusive <strong>{discountPercent}% discount</strong> for <strong>{WebUtility.HtmlEncode(audienceLabel)}</strong> on EMRC Learning Hub.</p>" +
+            $"<div style='background:#f8fafc;border:1px dashed #0F4C81;border-radius:8px;padding:16px;margin:16px 0;text-align:center'>" +
+            $"<p style='margin:0 0 6px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:1px'>Use Promo Code at Checkout</p>" +
+            $"<p style='margin:0;font-size:24px;font-weight:700;letter-spacing:3px;color:#0F4C81'>{WebUtility.HtmlEncode(code)}</p>" +
+            $"<p style='margin:8px 0 0;font-size:12px;color:#64748b'>{expiryText}</p>" +
+            $"</div>" +
+            $"<p>Apply this code in your cart before completing payment.</p>" +
+            $"</div>";
+
+        return await TrySendHtmlEmailAsync(normalizedEmail, name, subject, htmlBody, "coupon email", cancellationToken);
+    }
+
     private async Task<bool> TrySendHtmlEmailAsync(
         string normalizedEmail,
         string name,

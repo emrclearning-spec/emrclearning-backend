@@ -35,7 +35,8 @@ public sealed record EnrollmentDto(
     DateTime? CompletedAtUtc,
     IReadOnlyList<string> CompletedLessonIds,
     IReadOnlyList<string> OfflineDownloadedLessonIds,
-    IReadOnlyList<string> BookmarkedLessonIds
+    IReadOnlyList<string> BookmarkedLessonIds,
+    IReadOnlyDictionary<string, int>? LessonPositionSeconds = null
 );
 
 public sealed record ReflectionNoteDto(
@@ -143,6 +144,7 @@ public interface IEnrollmentService
     Task<EnrollmentDto> ToggleLessonCompletionAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default);
     Task<EnrollmentDto> ToggleLessonOfflineAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default);
     Task<EnrollmentDto> ToggleBookmarkAsync(string teacherId, string courseId, string lessonId, CancellationToken cancellationToken = default);
+    Task<EnrollmentDto> SaveLessonPositionAsync(string teacherId, string courseId, string lessonId, int positionSeconds, CancellationToken cancellationToken = default);
     Task<QuizAttemptResultDto> SubmitQuizAttemptAsync(string teacherId, string courseId, string lessonId, SubmitQuizAttemptRequest request, CancellationToken cancellationToken = default);
     Task<string> GetProtectedContentSasUrlAsync(string userId, string userRole, string courseId, string lessonId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ReflectionNoteDto>> GetNotesAsync(string courseId, string teacherId, CancellationToken cancellationToken = default);
