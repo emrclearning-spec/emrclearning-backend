@@ -102,6 +102,10 @@ public interface IAuditLogger
 public interface IAuthService
 {
     Task<AuthResponse> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default);
+    Task<(DateTime ExpiresAtUtc, string? DevPreviewOtp)> SendLoginOtpAsync(string email, CancellationToken cancellationToken = default);
+    Task<AuthResponse> LoginWithOtpAsync(LoginWithOtpRequest request, string? ipAddress, CancellationToken cancellationToken = default);
+    Task<(DateTime ExpiresAtUtc, string? DevPreviewOtp)> SendForgotPasswordOtpAsync(string email, CancellationToken cancellationToken = default);
+    Task ResetPasswordWithOtpAsync(ResetPasswordWithOtpRequest request, string? ipAddress, CancellationToken cancellationToken = default);
     Task<AuthResponse> RegisterTeacherAsync(RegisterTeacherRequest request, string? ipAddress, CancellationToken cancellationToken = default);
     Task<AuthResponse> RegisterStudentAsync(RegisterStudentRequest request, string? ipAddress, CancellationToken cancellationToken = default);
     Task<AuthResponse> RefreshAsync(RefreshTokenRequest request, string? ipAddress, CancellationToken cancellationToken = default);

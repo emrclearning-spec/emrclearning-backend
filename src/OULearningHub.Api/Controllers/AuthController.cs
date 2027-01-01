@@ -57,6 +57,43 @@ public sealed class AuthController : ControllerBase
         return Ok(await _auth.LoginAsync(request, ip, ct));
     }
 
+    [HttpPost("login-otp/send")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> SendLoginOtp([FromBody] SendOtpRequest request, CancellationToken ct)
+    {
+        var (expiresAtUtc, devPreviewOtp) = await _auth.SendLoginOtpAsync(request.Email, ct);
+        return Ok(new { expiresAtUtc, devPreviewOtp });
+    }
+
+    [HttpPost("login-otp/verify")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<AuthResponse>> LoginWithOtp([FromBody] LoginWithOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        return Ok(await _auth.LoginWithOtpAsync(request, ip, ct));
+    }
+
+    [HttpPost("forgot-password/send-otp")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> SendForgotPasswordOtp([FromBody] SendOtpRequest request, CancellationToken ct)
+    {
+        var (expiresAtUtc, devPreviewOtp) = await _auth.SendForgotPasswordOtpAsync(request.Email, ct);
+        return Ok(new { expiresAtUtc, devPreviewOtp });
+    }
+
+    [HttpPost("forgot-password/reset")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResetPasswordWithOtp([FromBody] ResetPasswordWithOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        await _auth.ResetPasswordWithOtpAsync(request, ip, ct);
+        return Ok(new { reset = true });
+    }
+
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]

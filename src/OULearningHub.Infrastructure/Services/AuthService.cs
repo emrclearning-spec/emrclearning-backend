@@ -103,6 +103,152 @@ public sealed class AuthService : IAuthService
         return response;
     }
 
+    public async Task<(DateTime ExpiresAtUtc, string? DevPreviewOtp)> SendLoginOtpAsync(
+        string email,
+        CancellationToken cancellationToken = default)
+    {
+        if (_zohoOtp is null)
+        {
+            throw new DomainException("OTP service is not configured.", "otp_unavailable", 503);
+        }
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(
+            u => u.Email.ToLower() == normalizedEmail,
+            cancellationToken);
+
+        if (user is null)
+        {
+            throw new UnauthorizedDomainException("No account found with this email address.");
+        }
+
+        if (user.Status == UserStatus.Blocked)
+        {
+            throw new ForbiddenDomainException("Your account has been suspended by an administrator.");
+        }
+
+        if (user.LockoutEndUtc is not null && user.LockoutEndUtc > DateTime.UtcNow)
+        {
+            throw new ForbiddenDomainException("Account temporarily locked due to repeated failed sign-in attempts.");
+        }
+
+        return await _zohoOtp.SendOtpAsync(normalizedEmail, user.Name, cancellationToken);
+    }
+
+    public async Task<AuthResponse> LoginWithOtpAsync(
+        LoginWithOtpRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        if (_zohoOtp is null)
+        {
+            throw new DomainException("OTP service is not configured.", "otp_unavailable", 503);
+        }
+
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(
+            u => u.Email.ToLower() == normalizedEmail,
+            cancellationToken)
+            ?? throw new UnauthorizedDomainException("No account found with this email address.");
+
+        if (user.Status == UserStatus.Blocked)
+        {
+            throw new ForbiddenDomainException("Your account has been suspended by an administrator.");
+        }
+
+        if (user.LockoutEndUtc is not null && user.LockoutEndUtc > DateTime.UtcNow)
+        {
+            throw new ForbiddenDomainException("Account temporarily locked due to repeated failed sign-in attempts.");
+        }
+
+        await _zohoOtp.VerifyOtpAsync(normalizedEmail, request.OtpCode, markConsumed: true, cancellationToken);
+
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        var response = await IssueTokensAsync(user, ipAddress, cancellationToken);
+        await _audit.LogAsync("auth.login_otp", "User", user.Id, user.Id, user.Email, user.Role.ToString(), null, ipAddress, cancellationToken);
+        return response;
+    }
+
+    public async Task<(DateTime ExpiresAtUtc, string? DevPreviewOtp)> SendForgotPasswordOtpAsync(
+        string email,
+        CancellationToken cancellationToken = default)
+    {
+        if (_zohoOtp is null)
+        {
+            throw new DomainException("OTP service is not configured.", "otp_unavailable", 503);
+        }
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(
+            u => u.Email.ToLower() == normalizedEmail,
+            cancellationToken);
+
+        if (user is null)
+        {
+            // Avoid leaking whether an email is registered
+            return (DateTime.UtcNow.AddMinutes(10), null);
+        }
+
+        if (user.Status == UserStatus.Blocked)
+        {
+            throw new ForbiddenDomainException("Your account has been suspended by an administrator.");
+        }
+
+        return await _zohoOtp.SendOtpAsync(normalizedEmail, user.Name, cancellationToken);
+    }
+
+    public async Task ResetPasswordWithOtpAsync(
+        ResetPasswordWithOtpRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        if (_zohoOtp is null)
+        {
+            throw new DomainException("OTP service is not configured.", "otp_unavailable", 503);
+        }
+
+        var plainNewPassword = _transportCrypto?.DecryptPassword(request.EncryptedNewPassword, request.NewPassword)
+            ?? request.NewPassword
+            ?? string.Empty;
+
+        if (plainNewPassword.Length < 8)
+        {
+            throw new DomainException("New password must be at least 8 characters.", "weak_password", 400);
+        }
+
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var user = await _db.Users.FirstOrDefaultAsync(
+            u => u.Email.ToLower() == normalizedEmail,
+            cancellationToken)
+            ?? throw new UnauthorizedDomainException("Invalid email or verification OTP.");
+
+        if (user.Status == UserStatus.Blocked)
+        {
+            throw new ForbiddenDomainException("Your account has been suspended by an administrator.");
+        }
+
+        await _zohoOtp.VerifyOtpAsync(normalizedEmail, request.OtpCode, markConsumed: true, cancellationToken);
+
+        user.PasswordHash = _hasher.HashPassword(plainNewPassword);
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        var activeTokens = await _db.RefreshTokens
+            .Where(t => t.UserId == user.Id && t.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken);
+        foreach (var t in activeTokens)
+        {
+            t.RevokedAtUtc = DateTime.UtcNow;
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await _audit.LogAsync("auth.password_reset", "User", user.Id, user.Id, user.Email, user.Role.ToString(), null, ipAddress, cancellationToken);
+    }
+
     public async Task<AuthResponse> RegisterTeacherAsync(
         RegisterTeacherRequest request,
         string? ipAddress,

@@ -39,6 +39,18 @@ public sealed record VerifyOtpRequest(
     [Required, MinLength(6), MaxLength(12)] string OtpCode
 );
 
+public sealed record LoginWithOtpRequest(
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [Required, MinLength(6), MaxLength(12)] string OtpCode
+);
+
+public sealed record ResetPasswordWithOtpRequest(
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [Required, MinLength(6), MaxLength(12)] string OtpCode,
+    [MaxLength(128)] string? NewPassword = null,
+    [MaxLength(2048)] string? EncryptedNewPassword = null
+);
+
 public sealed record PublicKeyResponse(
     string Algorithm,
     string PublicKeySpkiBase64
