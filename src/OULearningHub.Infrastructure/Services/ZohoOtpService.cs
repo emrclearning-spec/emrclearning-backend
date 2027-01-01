@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MimeKit;
 using OULearningHub.Application.Common;
 using OULearningHub.Application.Interfaces;
 using OULearningHub.Domain.Entities;
@@ -255,26 +257,25 @@ public sealed class ZohoOtpService : IZohoOtpService
             ? _options.SmtpUser
             : _options.FromAddress;
 
-        using var client = new SmtpClient(_options.SmtpHost, _options.SmtpPort)
-        {
-            EnableSsl = true,
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            UseDefaultCredentials = false,
-            Credentials = new NetworkCredential(_options.SmtpUser, _options.SmtpPass),
-            Timeout = 15000,
-        };
-        using var mail = new MailMessage
-        {
-            From = new MailAddress(fromAddress, _options.FromName),
-            Subject = subject,
-            IsBodyHtml = true,
-            Body = htmlBody,
-        };
-        mail.To.Add(new MailAddress(toEmail, toName));
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(_options.FromName, fromAddress));
+        message.To.Add(new MailboxAddress(toName, toEmail));
+        message.Subject = subject;
+        message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
+
+        var socketOptions = _options.SmtpPort == 465
+            ? SecureSocketOptions.SslOnConnect
+            : SecureSocketOptions.StartTls;
+
+        var smtpPass = _options.SmtpPass.Replace(" ", string.Empty).Trim();
 
         try
         {
-            await client.SendMailAsync(mail, ct);
+            using var client = new SmtpClient { Timeout = 15000 };
+            await client.ConnectAsync(_options.SmtpHost, _options.SmtpPort, socketOptions, ct);
+            await client.AuthenticateAsync(_options.SmtpUser.Trim(), smtpPass, ct);
+            await client.SendAsync(message, ct);
+            await client.DisconnectAsync(true, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
