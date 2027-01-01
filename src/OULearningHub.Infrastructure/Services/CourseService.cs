@@ -334,7 +334,7 @@ public sealed class CourseService : ICourseService
         {
             course.Materials.Add(new CourseMaterial
             {
-                Id = string.IsNullOrWhiteSpace(mat.Id) ? $"mat-{Guid.NewGuid():N}"[..16] : mat.Id,
+                Id = $"mat-{Guid.NewGuid():N}"[..16],
                 CourseId = course.Id,
                 Title = mat.Title.Trim(),
                 FileType = mat.FileType.Trim(),
