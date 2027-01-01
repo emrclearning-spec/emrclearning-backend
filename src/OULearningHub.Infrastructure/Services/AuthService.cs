@@ -197,6 +197,10 @@ public sealed class AuthService : IAuthService
 
         var response = await IssueTokensAsync(user, ipAddress, cancellationToken);
         await _audit.LogAsync("auth.register", "User", user.Id, user.Id, user.Email, user.Role.ToString(), null, ipAddress, cancellationToken);
+        if (_zohoOtp is not null)
+        {
+            await _zohoOtp.SendRegistrationConfirmationEmailAsync(user.Email, user.Name, user.Role.ToString(), cancellationToken);
+        }
         return response;
     }
 

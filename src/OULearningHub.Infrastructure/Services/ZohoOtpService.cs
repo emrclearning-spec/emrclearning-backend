@@ -157,6 +157,44 @@ public sealed class ZohoOtpService : IZohoOtpService
             $"<p>Please sign in and update your password from your profile settings.</p>" +
             $"</div>";
 
+        return await TrySendHtmlEmailAsync(normalizedEmail, name, subject, htmlBody, "credentials email", cancellationToken);
+    }
+
+    public async Task<bool> SendRegistrationConfirmationEmailAsync(
+        string email,
+        string name,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var portalLabel = string.Equals(role, "Student", StringComparison.OrdinalIgnoreCase)
+            ? "Student Portal"
+            : "Teacher Portal";
+        var subject = "EMRC Learning Hub — Registration Confirmed";
+        var htmlBody =
+            $"<div style='font-family:Inter,sans-serif;padding:24px;max-width:560px'>" +
+            $"<h2 style='color:#0F4C81'>Welcome to EMRC Learning Hub!</h2>" +
+            $"<p>Hello {WebUtility.HtmlEncode(name)},</p>" +
+            $"<p>Your <strong>{WebUtility.HtmlEncode(role)}</strong> account has been successfully registered and verified.</p>" +
+            $"<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:16px 0'>" +
+            $"<p style='margin:4px 0'><strong>Registered Email:</strong> {WebUtility.HtmlEncode(normalizedEmail)}</p>" +
+            $"<p style='margin:4px 0'><strong>Portal:</strong> {portalLabel}</p>" +
+            $"</div>" +
+            $"<p>You can now sign in to explore accredited courses, live sessions, and learning tracks.</p>" +
+            $"<p style='color:#64748b;font-size:13px;margin-top:20px'>EMRC Learning Hub · Osmania University</p>" +
+            $"</div>";
+
+        return await TrySendHtmlEmailAsync(normalizedEmail, name, subject, htmlBody, "registration confirmation email", cancellationToken);
+    }
+
+    private async Task<bool> TrySendHtmlEmailAsync(
+        string normalizedEmail,
+        string name,
+        string subject,
+        string htmlBody,
+        string emailKind,
+        CancellationToken cancellationToken)
+    {
         try
         {
             if (!string.IsNullOrWhiteSpace(_options.SendMailToken))
@@ -175,11 +213,11 @@ public sealed class ZohoOtpService : IZohoOtpService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to deliver credentials email to {Email}; returning generated password to admin UI.", normalizedEmail);
+            _logger.LogWarning(ex, "Failed to deliver {EmailKind} to {Email}.", emailKind, normalizedEmail);
             return false;
         }
 
-        _logger.LogInformation("No email provider configured; skipping credentials email delivery for {Email}.", normalizedEmail);
+        _logger.LogInformation("No email provider configured; skipping {EmailKind} delivery for {Email}.", emailKind, normalizedEmail);
         return false;
     }
 

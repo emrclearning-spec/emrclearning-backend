@@ -35,6 +35,12 @@ public interface IZohoOtpService
         string role,
         string temporaryPassword,
         CancellationToken cancellationToken = default);
+
+    Task<bool> SendRegistrationConfirmationEmailAsync(
+        string email,
+        string name,
+        string role,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IJwtTokenService
