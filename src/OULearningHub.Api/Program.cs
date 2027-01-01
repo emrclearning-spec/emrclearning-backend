@@ -142,16 +142,32 @@ else
     app.UseSwaggerUI();
 }
 
-// Idempotent startup seeding (ensures SuperAdmin emrclearning@gmail.com and initial catalog data exist)
-using (var scope = app.Services.CreateScope())
+// Idempotent startup seeding in background so Kestrel binds port 8080 immediately
+// without blocking Azure App Service warmup probes if SQL is still warming up.
+app.Lifetime.ApplicationStarted.Register(() =>
 {
-    var db = scope.ServiceProvider.GetService<OULearningHubDbContext>();
-    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasherService>();
-    if (db is not null && await db.Database.CanConnectAsync())
+    _ = Task.Run(async () =>
     {
-        await OULearningHub.Infrastructure.Seed.DatabaseSeeder.SeedAsync(db, hasher);
-    }
-}
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetService<OULearningHubDbContext>();
+            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasherService>();
+            var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseSeeder");
+            if (db is not null && await db.Database.CanConnectAsync(cts.Token))
+            {
+                await OULearningHub.Infrastructure.Seed.DatabaseSeeder.SeedAsync(db, hasher);
+                logger.LogInformation("DatabaseSeeder completed successfully.");
+            }
+        }
+        catch (Exception ex)
+        {
+            var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseSeeder");
+            logger.LogWarning(ex, "Startup DatabaseSeeder skipped or failed; will retry on next restart.");
+        }
+    });
+});
 
 app.UseCors("ConfiguredOrigins");
 app.UseRateLimiter();
