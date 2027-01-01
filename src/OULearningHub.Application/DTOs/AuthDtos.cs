@@ -103,9 +103,9 @@ public sealed record StudentDirectoryDto(
 );
 
 public sealed record UpdateProfileRequest(
-    [property: Required, MinLength(2), MaxLength(160)] string Name,
-    [property: Required, MaxLength(240)] string School,
-    [property: Required, MaxLength(160)] string Subject,
-    [property: MaxLength(1000)] string Bio,
+    [Required, MinLength(2), MaxLength(160)] string Name,
+    [Required, MaxLength(240)] string School,
+    [Required, MaxLength(160)] string Subject,
+    [MaxLength(1000)] string Bio,
     decimal PdHoursTarget
 );

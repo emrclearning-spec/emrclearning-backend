@@ -4,14 +4,14 @@ using OULearningHub.Domain.Enums;
 namespace OULearningHub.Application.DTOs;
 
 public sealed record CreateRazorpayOrderRequest(
-    [property: Required] IReadOnlyList<CheckoutItemInput> Items,
+    [Required] IReadOnlyList<CheckoutItemInput> Items,
     string? CouponCode,
     string? IdempotencyKey
 );
 
 public sealed record CheckoutItemInput(
-    [property: Required] string CourseId,
-    [property: Required] AccessFormat Format
+    [Required] string CourseId,
+    [Required] AccessFormat Format
 );
 
 public sealed record RazorpayOrderResponse(
@@ -24,9 +24,9 @@ public sealed record RazorpayOrderResponse(
 );
 
 public sealed record VerifyRazorpayPaymentRequest(
-    [property: Required] string RazorpayOrderId,
-    [property: Required] string RazorpayPaymentId,
-    [property: Required] string RazorpaySignature
+    [Required] string RazorpayOrderId,
+    [Required] string RazorpayPaymentId,
+    [Required] string RazorpaySignature
 );
 
 public sealed record PurchaseDto(
@@ -93,7 +93,7 @@ public sealed record LiveSessionDto(
 );
 
 public sealed record SubmitQuizAttemptRequest(
-    [property: Required] Dictionary<string, int> SelectedOptionByQuestionId
+    [Required] Dictionary<string, int> SelectedOptionByQuestionId
 );
 
 public sealed record QuizAttemptResultDto(
