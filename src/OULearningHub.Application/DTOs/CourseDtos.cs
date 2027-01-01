@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using OULearningHub.Domain.Enums;
 
 namespace OULearningHub.Application.DTOs;
@@ -89,6 +90,17 @@ public sealed record CourseDto(
     DateTime UpdatedAtUtc
 );
 
+public sealed record CourseMediaUploadDto(
+    string? LessonId,
+    string? ModuleId,
+    string? MaterialId,
+    string? Title,
+    string? FileName,
+    string? ContentType,
+    string? Base64Data,
+    string? BlobPath
+);
+
 public sealed record UpsertCourseRequest(
     [Required, MinLength(3), MaxLength(240)] string Title,
     [Required, MaxLength(360)] string Subtitle,
@@ -115,7 +127,9 @@ public sealed record UpsertCourseRequest(
     IReadOnlyList<string> LearningObjectives,
     IReadOnlyList<string> TargetAudience,
     IReadOnlyList<CourseModuleDto> Modules,
-    IReadOnlyList<CourseMaterialDto> Materials
+    IReadOnlyList<CourseMaterialDto> Materials,
+    [property: JsonPropertyName("course-videos")] IReadOnlyList<CourseMediaUploadDto>? CourseVideos = null,
+    [property: JsonPropertyName("course-materials")] IReadOnlyList<CourseMediaUploadDto>? CourseMaterials = null
 );
 
 public sealed record UpdateCourseStatusRequest([Required] CourseStatus Status);

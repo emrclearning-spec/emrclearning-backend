@@ -56,11 +56,11 @@ public sealed record BlobUploadResultDto(
 );
 
 public sealed record CreateLiveSessionRequest(
-    [property: Required, MaxLength(240)] string Title,
-    [property: Required] string CourseId,
-    [property: Required, MaxLength(160)] string TrainerName,
+    [Required, MaxLength(240)] string Title,
+    [Required] string CourseId,
+    [Required, MaxLength(160)] string TrainerName,
     DateTime ScheduledAtUtc,
-    [property: Required, MaxLength(80)] string TimeLabel,
+    [Required, MaxLength(80)] string TimeLabel,
     int DurationMinutes,
     int Capacity,
     decimal SeatPriceInr,
@@ -70,7 +70,7 @@ public sealed record CreateLiveSessionRequest(
     LiveSessionStatus Status
 );
 
-public sealed record UpdateLiveSessionStatusRequest([property: Required] LiveSessionStatus Status);
+public sealed record UpdateLiveSessionStatusRequest([Required] LiveSessionStatus Status);
 
 public sealed record LiveSessionDto(
     string Id,

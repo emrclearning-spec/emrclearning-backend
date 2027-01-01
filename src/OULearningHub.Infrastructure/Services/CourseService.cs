@@ -13,11 +13,13 @@ public sealed class CourseService : ICourseService
 {
     private readonly OULearningHubDbContext _db;
     private readonly IAuditLogger _audit;
+    private readonly IAzureBlobStorageService _blobStorage;
 
-    public CourseService(OULearningHubDbContext db, IAuditLogger audit)
+    public CourseService(OULearningHubDbContext db, IAuditLogger audit, IAzureBlobStorageService blobStorage)
     {
         _db = db;
         _audit = audit;
+        _blobStorage = blobStorage;
     }
 
     public async Task<IReadOnlyList<CourseDto>> GetAllAsync(
@@ -106,8 +108,18 @@ public sealed class CourseService : ICourseService
         }
 
         var courseId = $"crs-{Guid.NewGuid():N}"[..16];
+        await UploadCourseMediaAsync(request.CourseVideos, "videos", cancellationToken);
+        await UploadCourseMediaAsync(request.CourseMaterials, "materials", cancellationToken);
         var totalMins = request.Modules.SelectMany(m => m.Lessons).Sum(l => Math.Max(1, l.DurationMinutes));
         var durationLabel = FormatDuration(totalMins, request.PdHours);
+
+        var thumbnailBlobPath = request.ThumbnailBlobPath;
+        var thumbnailUrl = request.ThumbnailUrl.Trim();
+        if (thumbnailUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            thumbnailBlobPath = await UploadIfDataUriAsync(thumbnailUrl, "thumbnails", $"{courseId}.jpg", "image/jpeg", cancellationToken);
+            thumbnailUrl = string.Empty;
+        }
 
         var course = new Course
         {
@@ -121,8 +133,8 @@ public sealed class CourseService : ICourseService
             TrainerTitle = request.TrainerTitle.Trim(),
             TrainerBio = request.TrainerBio.Trim(),
             TrainerAvatarUrl = "https://i.ytimg.com/vi/0QBxWMIfL5g/hqdefault.jpg",
-            ThumbnailBlobPath = request.ThumbnailBlobPath,
-            ThumbnailUrl = request.ThumbnailUrl.Trim(),
+            ThumbnailBlobPath = thumbnailBlobPath,
+            ThumbnailUrl = thumbnailUrl,
             PromoVideoBlobPath = request.PromoVideoBlobPath,
             PromoVideoName = request.PromoVideoName.Trim(),
             YoutubePlaylistId = request.YoutubePlaylistId,
@@ -149,7 +161,7 @@ public sealed class CourseService : ICourseService
             UpdatedAtUtc = DateTime.UtcNow
         };
 
-        PopulateCurriculumAndMaterials(course, request);
+        await PopulateCurriculumAndMaterialsAsync(course, request, cancellationToken);
         _db.Courses.Add(course);
         await _db.SaveChangesAsync(cancellationToken);
 
@@ -181,8 +193,19 @@ public sealed class CourseService : ICourseService
         course.TrainerName = request.TrainerName.Trim();
         course.TrainerTitle = request.TrainerTitle.Trim();
         course.TrainerBio = request.TrainerBio.Trim();
-        course.ThumbnailBlobPath = request.ThumbnailBlobPath;
-        course.ThumbnailUrl = request.ThumbnailUrl.Trim();
+        await UploadCourseMediaAsync(request.CourseVideos, "videos", cancellationToken);
+        await UploadCourseMediaAsync(request.CourseMaterials, "materials", cancellationToken);
+
+        var thumbnailBlobPath = request.ThumbnailBlobPath;
+        var thumbnailUrl = request.ThumbnailUrl.Trim();
+        if (thumbnailUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            thumbnailBlobPath = await UploadIfDataUriAsync(thumbnailUrl, "thumbnails", $"{course.Id}.jpg", "image/jpeg", cancellationToken);
+            thumbnailUrl = string.Empty;
+        }
+
+        course.ThumbnailBlobPath = thumbnailBlobPath;
+        course.ThumbnailUrl = thumbnailUrl;
         course.PromoVideoBlobPath = request.PromoVideoBlobPath;
         course.PromoVideoName = request.PromoVideoName.Trim();
         course.YoutubePlaylistId = request.YoutubePlaylistId;
@@ -209,7 +232,7 @@ public sealed class CourseService : ICourseService
         course.Modules.Clear();
         course.Materials.Clear();
 
-        PopulateCurriculumAndMaterials(course, request);
+        await PopulateCurriculumAndMaterialsAsync(course, request, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
         await _audit.LogAsync("course.update", "Course", course.Id, adminUserId, adminEmail, "Admin", null, null, cancellationToken);
@@ -244,14 +267,14 @@ public sealed class CourseService : ICourseService
         await _audit.LogAsync("course.delete", "Course", id, adminUserId, adminEmail, "Admin", course.Title, null, cancellationToken);
     }
 
-    private static void PopulateCurriculumAndMaterials(Course course, UpsertCourseRequest request)
+    private async Task PopulateCurriculumAndMaterialsAsync(Course course, UpsertCourseRequest request, CancellationToken cancellationToken)
     {
         int mIdx = 0;
         foreach (var mod in request.Modules)
         {
             var moduleEntity = new CourseModule
             {
-                Id = string.IsNullOrWhiteSpace(mod.Id) ? $"mod-{Guid.NewGuid():N}"[..16] : mod.Id,
+                Id = $"mod-{Guid.NewGuid():N}"[..16],
                 CourseId = course.Id,
                 Title = mod.Title.Trim(),
                 SortOrder = mIdx++
@@ -261,9 +284,12 @@ public sealed class CourseService : ICourseService
             foreach (var les in mod.Lessons)
             {
                 var parsedType = Enum.TryParse<LessonType>(les.Type, true, out var lt) ? lt : LessonType.Video;
+                var videoBlobPath = await UploadIfDataUriAsync(les.VideoBlobUrl, "videos", $"{les.Title}.mp4", "video/mp4", cancellationToken);
+                var pdfBlobPath = await UploadIfDataUriAsync(les.PdfBlobUrl, "materials", $"{les.Title}.pdf", "application/pdf", cancellationToken);
+
                 var lessonEntity = new CourseLesson
                 {
-                    Id = string.IsNullOrWhiteSpace(les.Id) ? $"les-{Guid.NewGuid():N}"[..16] : les.Id,
+                    Id = $"les-{Guid.NewGuid():N}"[..16],
                     ModuleId = moduleEntity.Id,
                     Title = les.Title.Trim(),
                     LessonType = parsedType,
@@ -274,8 +300,8 @@ public sealed class CourseService : ICourseService
                     FileSizeLabel = les.FileSize,
                     Summary = les.Summary,
                     YoutubeVideoId = les.YoutubeVideoId,
-                    VideoBlobPath = les.VideoBlobUrl,
-                    PdfBlobPath = les.PdfBlobUrl,
+                    VideoBlobPath = videoBlobPath,
+                    PdfBlobPath = pdfBlobPath,
                     QuizUrl = les.QuizUrl,
                     PassingScorePercent = les.PassingScorePercent
                 };
@@ -287,7 +313,7 @@ public sealed class CourseService : ICourseService
                     {
                         lessonEntity.QuizQuestions.Add(new QuizQuestion
                         {
-                            Id = string.IsNullOrWhiteSpace(q.Id) ? $"qq-{Guid.NewGuid():N}"[..16] : q.Id,
+                            Id = $"qq-{Guid.NewGuid():N}"[..16],
                             LessonId = lessonEntity.Id,
                             Prompt = q.Prompt.Trim(),
                             OptionsJson = JsonSerializer.Serialize(q.Options),
@@ -327,7 +353,7 @@ public sealed class CourseService : ICourseService
         return hrs > 0 ? $"{hrs}h {mins:00}m" : $"{mins}m";
     }
 
-    private static CourseDto MapCourse(Course c)
+    private CourseDto MapCourse(Course c)
     {
         var objectives = JsonSerializer.Deserialize<List<string>>(c.LearningObjectivesJson) ?? [];
         var audience = JsonSerializer.Deserialize<List<string>>(c.TargetAudienceJson) ?? [];
@@ -346,8 +372,8 @@ public sealed class CourseService : ICourseService
                 l.FileSizeLabel,
                 l.Summary,
                 l.YoutubeVideoId,
-                l.VideoBlobPath,
-                l.PdfBlobPath,
+                ResolveBlobUrl("videos", l.VideoBlobPath),
+                ResolveBlobUrl("materials", l.PdfBlobPath),
                 l.QuizUrl,
                 l.PassingScorePercent,
                 l.QuizQuestions.OrderBy(q => q.SortOrder).Select(q => new QuizQuestionDto(
@@ -366,7 +392,7 @@ public sealed class CourseService : ICourseService
             mat.FileType,
             mat.SizeLabel,
             mat.Description,
-            mat.BlobPath
+            ResolveBlobUrl("materials", mat.BlobPath) ?? string.Empty
         )).ToList();
 
         return new CourseDto(
@@ -382,7 +408,7 @@ public sealed class CourseService : ICourseService
             c.TrainerBio,
             c.TrainerAvatarUrl,
             c.TrainerTrainedCount,
-            c.ThumbnailUrl,
+            string.IsNullOrWhiteSpace(c.ThumbnailBlobPath) ? c.ThumbnailUrl : (ResolveBlobUrl("thumbnails", c.ThumbnailBlobPath) ?? c.ThumbnailUrl),
             c.PromoVideoName,
             c.YoutubePlaylistId,
             c.YoutubePlaylistUrl,
@@ -406,5 +432,76 @@ public sealed class CourseService : ICourseService
             materials,
             c.UpdatedAtUtc
         );
+    }
+
+    private string? ResolveBlobUrl(string containerKey, string? blobPath)
+    {
+        if (string.IsNullOrWhiteSpace(blobPath)
+            || blobPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || blobPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || blobPath.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return blobPath;
+        }
+
+        try
+        {
+            return _blobStorage.GenerateReadSasUrl(containerKey, blobPath, TimeSpan.FromMinutes(60));
+        }
+        catch
+        {
+            return blobPath;
+        }
+    }
+
+    private async Task<string?> UploadIfDataUriAsync(
+        string? value,
+        string containerKey,
+        string defaultFileName,
+        string defaultContentType,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return value;
+
+        var commaIdx = value.IndexOf(',');
+        if (commaIdx < 0) return value;
+
+        var header = value[5..commaIdx];
+        var semiIdx = header.IndexOf(';');
+        var contentType = semiIdx > 0 ? header[..semiIdx] : defaultContentType;
+
+        var bytes = Convert.FromBase64String(value[(commaIdx + 1)..]);
+        await using var stream = new MemoryStream(bytes);
+        var result = await _blobStorage.UploadValidatedBlobAsync(containerKey, stream, defaultFileName, contentType, bytes.LongLength, cancellationToken);
+        return result.BlobPath;
+    }
+
+    private async Task UploadCourseMediaAsync(
+        IReadOnlyList<CourseMediaUploadDto>? items,
+        string containerKey,
+        CancellationToken cancellationToken)
+    {
+        if (items is null || items.Count == 0) return;
+
+        foreach (var item in items)
+        {
+            if (string.IsNullOrWhiteSpace(item.Base64Data)) continue;
+
+            var base64 = item.Base64Data;
+            var commaIdx = base64.IndexOf(',');
+            if (commaIdx >= 0) base64 = base64[(commaIdx + 1)..];
+
+            var bytes = Convert.FromBase64String(base64);
+            var fileName = !string.IsNullOrWhiteSpace(item.FileName)
+                ? item.FileName
+                : (!string.IsNullOrWhiteSpace(item.Title) ? item.Title : (containerKey == "videos" ? "video.mp4" : "material.pdf"));
+            var contentType = !string.IsNullOrWhiteSpace(item.ContentType)
+                ? item.ContentType
+                : (containerKey == "videos" ? "video/mp4" : "application/pdf");
+
+            await using var stream = new MemoryStream(bytes);
+            await _blobStorage.UploadValidatedBlobAsync(containerKey, stream, fileName, contentType, bytes.LongLength, cancellationToken);
+        }
     }
 }
