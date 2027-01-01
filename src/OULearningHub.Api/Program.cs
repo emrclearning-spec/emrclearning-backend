@@ -128,6 +128,7 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+app.UseCors("ConfiguredOrigins");
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 
@@ -169,7 +170,6 @@ app.Lifetime.ApplicationStarted.Register(() =>
     });
 });
 
-app.UseCors("ConfiguredOrigins");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
