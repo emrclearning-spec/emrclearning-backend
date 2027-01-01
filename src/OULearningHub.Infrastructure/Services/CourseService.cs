@@ -437,10 +437,13 @@ public sealed class CourseService : ICourseService
     private string? ResolveBlobUrl(string containerKey, string? blobPath)
     {
         if (string.IsNullOrWhiteSpace(blobPath)
-            || blobPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            || blobPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            || blobPath.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
             || blobPath.StartsWith("blob:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        if (blobPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || blobPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || blobPath.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
             return blobPath;
         }
@@ -464,7 +467,18 @@ public sealed class CourseService : ICourseService
         string defaultContentType,
         CancellationToken cancellationToken)
     {
-        if (_blobStorage is null || string.IsNullOrWhiteSpace(value) || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (value.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)) return null;
+        if (value.Contains(".blob.core.windows.net/", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(value, UriKind.Absolute, out var sasUri))
+        {
+            // Strip container prefix and SAS query token so DB always stores durable blobPath
+            var segments = sasUri.AbsolutePath.Trim('/').Split('/', 2);
+            if (segments.Length == 2 && !string.IsNullOrWhiteSpace(segments[1]))
+            {
+                return Uri.UnescapeDataString(segments[1]);
+            }
+        }
+        if (_blobStorage is null || !value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             return value;
 
         var commaIdx = value.IndexOf(',');
